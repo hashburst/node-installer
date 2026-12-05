@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+INSTALL_ROOT=""
+CONFIG_ROOT=""
+NETWORK=""
+
+usage() {
+    cat <<EOF
+HashBurst HVM configuration generator
+
+Usage:
+  hb-hvm-configure \
+    --install-root PATH \
+    --config-root PATH \
+    --network mainnet|testnet
+
+Produces deterministic local HVM configuration only.
+
+No enrollment.
+No key generation/import.
+No service activation.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --install-root)
+            [ "$#" -ge 2 ] || exit 2
+            INSTALL_ROOT="$2"
+            shift 2
+            ;;
+        --config-root)
+            [ "$#" -ge 2 ] || exit 2
+            CONFIG_ROOT="$2"
+            shift 2
+            ;;
+        --network)
+            [ "$#" -ge 2 ] || exit 2
+            NETWORK="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -n "$INSTALL_ROOT" ] || {
+    echo "ERROR: --install-root required" >&2
+    exit 2
+}
+
+[ -n "$CONFIG_ROOT" ] || {
+    echo "ERROR: --config-root required" >&2
+    exit 2
+}
+
+[ -n "$NETWORK" ] || {
+    echo "ERROR: --network required" >&2
+    exit 2
+}
+
+case "$NETWORK" in
+    mainnet)
+        CHAIN_ID=4735489
+        RUNTIME_NAME=hashburst-mainnet
+        ;;
+    testnet)
+        CHAIN_ID=4735490
+        RUNTIME_NAME=hashburst-testnet
+        ;;
+    *)
+        echo "ERROR: unsupported network: $NETWORK" >&2
+        exit 1
+        ;;
+esac
+
+CURRENT="$INSTALL_ROOT/current"
+
+[ -L "$CURRENT" ] || {
+    echo "ERROR: current release pointer missing" >&2
+    exit 1
+}
+
+CURRENT_REAL="$(readlink -f "$CURRENT")"
+
+case "$CURRENT_REAL" in
+    "$INSTALL_ROOT"/releases/*)
+        ;;
+    *)
+        echo "ERROR: current release escapes install root" >&2
+        exit 1
+        ;;
+esac
+
+[ -d "$CURRENT_REAL" ] || {
+    echo "ERROR: current release missing" >&2
+    exit 1
+}
+
+RELEASE_TAG="$(basename "$CURRENT_REAL")"
+SEAL="$CURRENT_REAL/NIP2-VERIFIED"
+
+[ -f "$SEAL" ] || {
+    echo "ERROR: current release is not NIP-2 verified" >&2
+    exit 1
+}
+
+grep -Fxq 'VERIFIED=yes' "$SEAL" || {
+    echo "ERROR: current release verification seal invalid" >&2
+    exit 1
+}
+
+SEALED_TAG="$(
+    awk -F= '$1=="TAG" {print substr($0,5)}' "$SEAL"
+)"
+
+[ "$SEALED_TAG" = "$RELEASE_TAG" ] || {
+    echo "ERROR: current release tag/seal mismatch" >&2
+    exit 1
+}
+
+RUNTIME="$CURRENT_REAL/$RUNTIME_NAME"
+
+[ -f "$RUNTIME" ] || {
+    echo "ERROR: runtime missing for network: $NETWORK" >&2
+    exit 1
+}
+
+RUNTIME_SHA256="$(sha256sum "$RUNTIME" | awk '{print $1}')"
+
+SOURCE_COMMIT="$(
+    tr -d '[:space:]' < "$CURRENT_REAL/SOURCE_COMMIT"
+)"
+
+case "$SOURCE_COMMIT" in
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f]*)
+        ;;
+    *)
+        echo "ERROR: invalid SOURCE_COMMIT" >&2
+        exit 1
+        ;;
+esac
+
+case "$CONFIG_ROOT" in
+    /)
+        echo "ERROR: unsafe config root" >&2
+        exit 1
+        ;;
+esac
+
+mkdir -p "$CONFIG_ROOT"
+
+TARGET="$CONFIG_ROOT/$NETWORK.conf"
+TMP="$CONFIG_ROOT/.${NETWORK}.conf.$$"
+
+cleanup() {
+    rm -f "$TMP"
+}
+trap cleanup EXIT
+
+DATA_DIR="$CONFIG_ROOT/data/$NETWORK"
+
+cat > "$TMP" <<EOF
+network=$NETWORK
+chain_id=$CHAIN_ID
+release_tag=$RELEASE_TAG
+source_commit=$SOURCE_COMMIT
+runtime=$RUNTIME
+runtime_sha256=$RUNTIME_SHA256
+data_dir=$DATA_DIR
+EOF
+
+chmod 0640 "$TMP"
+
+# Atomic configuration publication.
+mv -f "$TMP" "$TARGET"
+trap - EXIT
+
+echo "network=$NETWORK"
+echo "chain_id=$CHAIN_ID"
+echo "release_tag=$RELEASE_TAG"
+echo "runtime=$RUNTIME"
+echo "config=$TARGET"
+echo "CONFIGURATION=PASS"

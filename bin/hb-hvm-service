@@ -1,0 +1,362 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+NETWORK=""
+INSTALL_ROOT=""
+CONFIG_ROOT=""
+IDENTITY_ROOT=""
+SYSTEMD_ROOT=""
+SERVICE_USER="hashburst-hvm"
+SERVICE_GROUP="hashburst-hvm"
+
+usage() {
+    cat <<EOF
+HashBurst HVM systemd service integrator
+
+Usage:
+  hb-hvm-service \
+    --network mainnet|testnet \
+    --install-root PATH \
+    --config-root PATH \
+    --identity-root PATH \
+    --systemd-root PATH \
+    [--service-user USER] \
+    [--service-group GROUP]
+
+Generates an HVM systemd unit bound to an already verified installed
+release, NIP-4 configuration and NIP-5 prepared public identity.
+
+This command does not:
+  run systemctl
+  start/restart/enable services
+  execute the HVM runtime
+  perform health checks
+  perform validator enrollment
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --network)
+            NETWORK="${2:-}"
+            shift 2
+            ;;
+        --install-root)
+            INSTALL_ROOT="${2:-}"
+            shift 2
+            ;;
+        --config-root)
+            CONFIG_ROOT="${2:-}"
+            shift 2
+            ;;
+        --identity-root)
+            IDENTITY_ROOT="${2:-}"
+            shift 2
+            ;;
+        --systemd-root)
+            SYSTEMD_ROOT="${2:-}"
+            shift 2
+            ;;
+        --service-user)
+            SERVICE_USER="${2:-}"
+            shift 2
+            ;;
+        --service-group)
+            SERVICE_GROUP="${2:-}"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+for value in \
+    NETWORK \
+    INSTALL_ROOT \
+    CONFIG_ROOT \
+    IDENTITY_ROOT \
+    SYSTEMD_ROOT
+do
+    eval 'current=${'"$value"'}'
+
+    [ -n "$current" ] || {
+        echo "ERROR: required argument missing: $value" >&2
+        exit 2
+    }
+done
+
+case "$NETWORK" in
+    mainnet)
+        EXPECTED_CHAIN_ID=4735489
+        RUNTIME_NAME=hashburst-mainnet
+        UNIT_NAME=hashburst-hvm-mainnet.service
+        ;;
+    testnet)
+        EXPECTED_CHAIN_ID=4735490
+        RUNTIME_NAME=hashburst-testnet
+        UNIT_NAME=hashburst-hvm-testnet.service
+        ;;
+    *)
+        echo "ERROR: unsupported network: $NETWORK" >&2
+        exit 1
+        ;;
+esac
+
+case "$SERVICE_USER" in
+    *[!A-Za-z0-9._-]*|"")
+        echo "ERROR: invalid service user" >&2
+        exit 1
+        ;;
+esac
+
+case "$SERVICE_GROUP" in
+    *[!A-Za-z0-9._-]*|"")
+        echo "ERROR: invalid service group" >&2
+        exit 1
+        ;;
+esac
+
+CURRENT="$INSTALL_ROOT/current"
+
+[ -L "$CURRENT" ] || {
+    echo "ERROR: current release pointer missing" >&2
+    exit 1
+}
+
+CURRENT_REAL="$(readlink -f "$CURRENT")"
+RELEASES_REAL="$(readlink -f "$INSTALL_ROOT/releases")"
+
+case "$CURRENT_REAL" in
+    "$RELEASES_REAL"/*) ;;
+    *)
+        echo "ERROR: current release escapes versioned release store" >&2
+        exit 1
+        ;;
+esac
+
+RUNTIME="$CURRENT_REAL/$RUNTIME_NAME"
+
+[ -f "$RUNTIME" ] || {
+    echo "ERROR: installed runtime missing: $RUNTIME" >&2
+    exit 1
+}
+
+[ -x "$RUNTIME" ] || {
+    echo "ERROR: installed runtime is not executable" >&2
+    exit 1
+}
+
+CONFIG="$CONFIG_ROOT/$NETWORK.conf"
+
+[ -f "$CONFIG" ] || {
+    echo "ERROR: configuration missing: $CONFIG" >&2
+    exit 1
+}
+
+IDENTITY="$IDENTITY_ROOT/$NETWORK/identity/public.env"
+ANTI_REPLAY="$IDENTITY_ROOT/$NETWORK/anti-replay/sequence"
+EVIDENCE="$IDENTITY_ROOT/$NETWORK/evidence/enrollment.env"
+
+[ -f "$IDENTITY" ] || {
+    echo "ERROR: prepared identity missing" >&2
+    exit 1
+}
+
+[ -f "$ANTI_REPLAY" ] || {
+    echo "ERROR: anti-replay state missing" >&2
+    exit 1
+}
+
+[ -f "$EVIDENCE" ] || {
+    echo "ERROR: enrollment evidence missing" >&2
+    exit 1
+}
+
+get_value() {
+    local file="$1"
+    local key="$2"
+
+    awk -F= -v key="$key" '
+        $1 == key {
+            print substr($0, length(key) + 2)
+            exit
+        }
+    ' "$file"
+}
+
+CONFIG_NETWORK="$(get_value "$CONFIG" network)"
+CHAIN_ID="$(get_value "$CONFIG" chain_id)"
+CONFIG_RUNTIME="$(get_value "$CONFIG" runtime)"
+CONFIG_RUNTIME_SHA256="$(get_value "$CONFIG" runtime_sha256)"
+DATA_DIR="$(get_value "$CONFIG" data_dir)"
+RELEASE_TAG="$(get_value "$CONFIG" release_tag)"
+SOURCE_COMMIT="$(get_value "$CONFIG" source_commit)"
+
+IDENTITY_NETWORK="$(get_value "$IDENTITY" network)"
+IDENTITY_CHAIN_ID="$(get_value "$IDENTITY" chain_id)"
+IDENTITY_RELEASE_TAG="$(get_value "$IDENTITY" release_tag)"
+IDENTITY_SOURCE_COMMIT="$(get_value "$IDENTITY" source_commit)"
+IDENTITY_RUNTIME_SHA256="$(get_value "$IDENTITY" runtime_sha256)"
+
+ENROLLMENT_STATE="$(get_value "$EVIDENCE" enrollment_state)"
+PRIVATE_KEY_EXPORTED="$(get_value "$EVIDENCE" private_key_exported)"
+VALIDATOR_ENROLLMENT="$(get_value "$EVIDENCE" validator_enrollment)"
+CONTROL_PLANE_CONTACTED="$(get_value "$EVIDENCE" control_plane_contacted)"
+
+[ "$CONFIG_NETWORK" = "$NETWORK" ] || {
+    echo "ERROR: configuration network mismatch" >&2
+    exit 1
+}
+
+[ "$CHAIN_ID" = "$EXPECTED_CHAIN_ID" ] || {
+    echo "ERROR: configuration chain mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_NETWORK" = "$NETWORK" ] || {
+    echo "ERROR: identity network mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_CHAIN_ID" = "$CHAIN_ID" ] || {
+    echo "ERROR: identity chain mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_RELEASE_TAG" = "$RELEASE_TAG" ] || {
+    echo "ERROR: identity release mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_SOURCE_COMMIT" = "$SOURCE_COMMIT" ] || {
+    echo "ERROR: identity source mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_RUNTIME_SHA256" = "$CONFIG_RUNTIME_SHA256" ] || {
+    echo "ERROR: identity runtime digest mismatch" >&2
+    exit 1
+}
+
+# NIP-4 records the immutable release path. The current pointer must still
+# resolve to that exact runtime before a service definition can be produced.
+[ "$(readlink -f "$CONFIG_RUNTIME")" = "$RUNTIME" ] || {
+    echo "ERROR: configured runtime/current release mismatch" >&2
+    exit 1
+}
+
+ACTUAL_RUNTIME_SHA256="$(sha256sum "$RUNTIME" | awk '{print $1}')"
+
+[ "$ACTUAL_RUNTIME_SHA256" = "$CONFIG_RUNTIME_SHA256" ] || {
+    echo "ERROR: installed runtime digest mismatch" >&2
+    exit 1
+}
+
+[ "$ENROLLMENT_STATE" = "prepared" ] || {
+    echo "ERROR: identity enrollment state is not prepared" >&2
+    exit 1
+}
+
+[ "$PRIVATE_KEY_EXPORTED" = "no" ] || {
+    echo "ERROR: private-key boundary violated" >&2
+    exit 1
+}
+
+[ "$VALIDATOR_ENROLLMENT" = "no" ] || {
+    echo "ERROR: validator enrollment boundary violated" >&2
+    exit 1
+}
+
+[ "$CONTROL_PLANE_CONTACTED" = "no" ] || {
+    echo "ERROR: unexpected control-plane enrollment state" >&2
+    exit 1
+}
+
+case "$(cat "$ANTI_REPLAY")" in
+    ''|*[!0-9]*)
+        echo "ERROR: invalid anti-replay state" >&2
+        exit 1
+        ;;
+esac
+
+[ -n "$DATA_DIR" ] || {
+    echo "ERROR: data directory missing from configuration" >&2
+    exit 1
+}
+
+install -d -m 0755 "$SYSTEMD_ROOT"
+
+UNIT="$SYSTEMD_ROOT/$UNIT_NAME"
+TMP="$(mktemp "$SYSTEMD_ROOT/.${UNIT_NAME}.XXXXXX")"
+
+cleanup() {
+    rm -f "$TMP"
+}
+trap cleanup EXIT
+
+cat > "$TMP" <<EOF
+[Unit]
+Description=HashBurst HVM ${NETWORK} node
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=${SERVICE_USER}
+Group=${SERVICE_GROUP}
+ExecStart=${RUNTIME}
+Restart=on-failure
+RestartSec=5
+WorkingDirectory=${DATA_DIR}
+Environment=HASHBURST_NETWORK=${NETWORK}
+Environment=HASHBURST_CHAIN_ID=${CHAIN_ID}
+Environment=HASHBURST_CONFIG=${CONFIG}
+Environment=HASHBURST_IDENTITY=${IDENTITY}
+Environment=HASHBURST_ANTI_REPLAY=${ANTI_REPLAY}
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=${DATA_DIR} ${IDENTITY_ROOT}/${NETWORK}
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+chmod 0644 "$TMP"
+
+if [ -f "$UNIT" ]; then
+    if cmp -s "$UNIT" "$TMP"; then
+        rm -f "$TMP"
+        trap - EXIT
+    else
+        mv "$TMP" "$UNIT"
+        trap - EXIT
+    fi
+else
+    mv "$TMP" "$UNIT"
+    trap - EXIT
+fi
+
+echo "network=$NETWORK"
+echo "chain_id=$CHAIN_ID"
+echo "runtime=$RUNTIME"
+echo "runtime_sha256=$ACTUAL_RUNTIME_SHA256"
+echo "config=$CONFIG"
+echo "identity=$IDENTITY"
+echo "unit=$UNIT"
+echo "service_user=$SERVICE_USER"
+echo "service_group=$SERVICE_GROUP"
+echo "SYSTEMD_UNIT_GENERATED=yes"
+echo "SYSTEMD_DAEMON_RELOAD=no"
+echo "SERVICE_ENABLED=no"
+echo "SERVICE_STARTED=no"
+echo "RUNTIME_EXECUTED=no"
+echo "HEALTH_CHECK_EXECUTED=no"

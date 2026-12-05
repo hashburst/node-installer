@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERIFIED_STAGE=""
+INSTALL_ROOT=""
+
+usage() {
+    cat <<EOF
+HashBurst HVM atomic installer
+
+Usage:
+  hb-hvm-install \
+    --verified-stage PATH \
+    --install-root PATH
+
+Contract:
+  NIP2-VERIFIED staging
+      -> releases/<TAG>
+      -> current
+      -> last-known-good
+
+This command performs filesystem promotion only.
+It does not start, restart or enable services.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --verified-stage)
+            [ "$#" -ge 2 ] || exit 2
+            VERIFIED_STAGE="$2"
+            shift 2
+            ;;
+        --install-root)
+            [ "$#" -ge 2 ] || exit 2
+            INSTALL_ROOT="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -n "$VERIFIED_STAGE" ] || {
+    echo "ERROR: --verified-stage required" >&2
+    exit 2
+}
+
+[ -n "$INSTALL_ROOT" ] || {
+    echo "ERROR: --install-root required" >&2
+    exit 2
+}
+
+[ -d "$VERIFIED_STAGE" ] || {
+    echo "ERROR: verified stage missing" >&2
+    exit 1
+}
+
+SEAL="$VERIFIED_STAGE/NIP2-VERIFIED"
+
+[ -f "$SEAL" ] || {
+    echo "ERROR: NIP2-VERIFIED missing" >&2
+    exit 1
+}
+
+grep -Fxq 'VERIFIED=yes' "$SEAL" || {
+    echo "ERROR: staging is not verified" >&2
+    exit 1
+}
+
+TAG="$(
+    awk -F= '$1=="TAG" {print substr($0,5)}' "$SEAL"
+)"
+
+SOURCE_COMMIT="$(
+    awk -F= '$1=="SOURCE_COMMIT" {print substr($0,15)}' "$SEAL"
+)"
+
+RUNTIME_SHA="$(
+    awk -F= '$1=="RUNTIME_SHA256" {print substr($0,16)}' "$SEAL"
+)"
+
+[ -n "$TAG" ] || {
+    echo "ERROR: verified tag missing" >&2
+    exit 1
+}
+
+[ -n "$SOURCE_COMMIT" ] || {
+    echo "ERROR: verified SOURCE_COMMIT missing" >&2
+    exit 1
+}
+
+[ -n "$RUNTIME_SHA" ] || {
+    echo "ERROR: verified runtime digest missing" >&2
+    exit 1
+}
+
+case "$TAG" in
+    *[!A-Za-z0-9._-]*|"")
+        echo "ERROR: unsafe release tag" >&2
+        exit 1
+        ;;
+esac
+
+for required in \
+    hashburst-mainnet \
+    hashburst-testnet \
+    hvm-mainnet-evm-gateway \
+    SHA256SUMS \
+    SHA256SUMS.sig \
+    release-ed25519.pub.pem \
+    SOURCE_COMMIT \
+    MANIFEST.json \
+    PROVENANCE.json \
+    SBOM.cdx.json \
+    NIP2-VERIFIED
+do
+    [ -f "$VERIFIED_STAGE/$required" ] || {
+        echo "ERROR: verified staging incomplete: $required" >&2
+        exit 1
+    }
+done
+
+ACTUAL_SOURCE="$(
+    tr -d '[:space:]' < "$VERIFIED_STAGE/SOURCE_COMMIT"
+)"
+
+[ "$ACTUAL_SOURCE" = "$SOURCE_COMMIT" ] || {
+    echo "ERROR: SOURCE_COMMIT/seal mismatch" >&2
+    exit 1
+}
+
+ACTUAL_RUNTIME="$(
+    sha256sum "$VERIFIED_STAGE/hashburst-mainnet" |
+    awk '{print $1}'
+)"
+
+[ "$ACTUAL_RUNTIME" = "$RUNTIME_SHA" ] || {
+    echo "ERROR: runtime/seal mismatch" >&2
+    exit 1
+}
+
+RELEASES="$INSTALL_ROOT/releases"
+TARGET="$RELEASES/$TAG"
+CURRENT="$INSTALL_ROOT/current"
+LKG="$INSTALL_ROOT/last-known-good"
+
+mkdir -p "$RELEASES"
+
+# Release directories are immutable once promoted.
+if [ -e "$TARGET" ] || [ -L "$TARGET" ]; then
+    echo "ERROR: immutable release already exists: $TARGET" >&2
+    exit 1
+fi
+
+TMP="$RELEASES/.${TAG}.promote.$$"
+
+cleanup() {
+    rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+mkdir "$TMP"
+
+cp -a "$VERIFIED_STAGE/." "$TMP/"
+
+# Revalidate the promoted copy before publishing it.
+test -f "$TMP/NIP2-VERIFIED"
+grep -Fxq 'VERIFIED=yes' "$TMP/NIP2-VERIFIED"
+
+test "$(
+    tr -d '[:space:]' < "$TMP/SOURCE_COMMIT"
+)" = "$SOURCE_COMMIT"
+
+test "$(
+    sha256sum "$TMP/hashburst-mainnet" |
+    awk '{print $1}'
+)" = "$RUNTIME_SHA"
+
+# Publish immutable release directory atomically.
+mv "$TMP" "$TARGET"
+trap - EXIT
+
+PREVIOUS=""
+
+if [ -L "$CURRENT" ]; then
+    PREVIOUS="$(
+        readlink -f "$CURRENT" || true
+    )"
+
+    case "$PREVIOUS" in
+        "$RELEASES"/*)
+            ;;
+        *)
+            echo "ERROR: current pointer escapes release store" >&2
+            exit 1
+            ;;
+    esac
+
+    [ -d "$PREVIOUS" ] || {
+        echo "ERROR: current points to missing release" >&2
+        exit 1
+    }
+elif [ -e "$CURRENT" ]; then
+    echo "ERROR: current exists but is not a symlink" >&2
+    exit 1
+fi
+
+# Prepare pointer changes in the same filesystem.
+CURRENT_NEW="$INSTALL_ROOT/.current.new.$$"
+LKG_NEW="$INSTALL_ROOT/.last-known-good.new.$$"
+
+rm -f "$CURRENT_NEW" "$LKG_NEW"
+
+ln -s "releases/$TAG" "$CURRENT_NEW"
+
+if [ -n "$PREVIOUS" ]; then
+    PREVIOUS_TAG="$(basename "$PREVIOUS")"
+    ln -s "releases/$PREVIOUS_TAG" "$LKG_NEW"
+fi
+
+# Preserve previous current as last-known-good before switching current.
+if [ -n "$PREVIOUS" ]; then
+    mv -Tf "$LKG_NEW" "$LKG"
+fi
+
+mv -Tf "$CURRENT_NEW" "$CURRENT"
+
+echo "TAG=$TAG"
+echo "SOURCE_COMMIT=$SOURCE_COMMIT"
+echo "RELEASE=$TARGET"
+echo "current=$(readlink "$CURRENT")"
+
+if [ -L "$LKG" ]; then
+    echo "last-known-good=$(readlink "$LKG")"
+else
+    echo "last-known-good=NONE_FIRST_INSTALL"
+fi
+
+echo "ATOMIC_INSTALL=PASS"
