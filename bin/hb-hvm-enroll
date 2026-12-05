@@ -1,0 +1,289 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+NETWORK=""
+CONFIG_ROOT=""
+IDENTITY_ROOT=""
+NODE_ID=""
+PEER_ID=""
+TEP_PUBLIC_KEY=""
+
+usage() {
+    cat <<EOF
+HashBurst HVM node enrollment-state binder
+
+Usage:
+  hb-hvm-enroll \
+    --network mainnet|testnet \
+    --config-root PATH \
+    --identity-root PATH \
+    --node-id ID \
+    --peer-id ID \
+    --tep-public-key HEX
+
+This command binds already-existing public node identities.
+
+It does NOT:
+  generate private keys
+  export private keys
+  perform validator enrollment
+  contact a control plane
+  activate services
+  submit blockchain transactions
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --network)
+            NETWORK="${2:-}"
+            shift 2
+            ;;
+        --config-root)
+            CONFIG_ROOT="${2:-}"
+            shift 2
+            ;;
+        --identity-root)
+            IDENTITY_ROOT="${2:-}"
+            shift 2
+            ;;
+        --node-id)
+            NODE_ID="${2:-}"
+            shift 2
+            ;;
+        --peer-id)
+            PEER_ID="${2:-}"
+            shift 2
+            ;;
+        --tep-public-key)
+            TEP_PUBLIC_KEY="${2:-}"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -n "$NETWORK" ] || {
+    echo "ERROR: --network required" >&2
+    exit 2
+}
+
+[ -n "$CONFIG_ROOT" ] || {
+    echo "ERROR: --config-root required" >&2
+    exit 2
+}
+
+[ -n "$IDENTITY_ROOT" ] || {
+    echo "ERROR: --identity-root required" >&2
+    exit 2
+}
+
+[ -n "$NODE_ID" ] || {
+    echo "ERROR: --node-id required" >&2
+    exit 2
+}
+
+[ -n "$PEER_ID" ] || {
+    echo "ERROR: --peer-id required" >&2
+    exit 2
+}
+
+[ -n "$TEP_PUBLIC_KEY" ] || {
+    echo "ERROR: --tep-public-key required" >&2
+    exit 2
+}
+
+case "$NETWORK" in
+    mainnet)
+        EXPECTED_CHAIN_ID=4735489
+        ;;
+    testnet)
+        EXPECTED_CHAIN_ID=4735490
+        ;;
+    *)
+        echo "ERROR: unsupported network: $NETWORK" >&2
+        exit 1
+        ;;
+esac
+
+CONFIG="$CONFIG_ROOT/$NETWORK.conf"
+
+[ -f "$CONFIG" ] || {
+    echo "ERROR: network configuration missing: $CONFIG" >&2
+    exit 1
+}
+
+get_config() {
+    local key="$1"
+    awk -F= -v key="$key" '
+        $1 == key {
+            print substr($0, length(key) + 2)
+            exit
+        }
+    ' "$CONFIG"
+}
+
+CONFIG_NETWORK="$(get_config network)"
+CHAIN_ID="$(get_config chain_id)"
+RELEASE_TAG="$(get_config release_tag)"
+SOURCE_COMMIT="$(get_config source_commit)"
+RUNTIME_SHA256="$(get_config runtime_sha256)"
+
+[ "$CONFIG_NETWORK" = "$NETWORK" ] || {
+    echo "ERROR: network/config mismatch" >&2
+    exit 1
+}
+
+[ "$CHAIN_ID" = "$EXPECTED_CHAIN_ID" ] || {
+    echo "ERROR: chain_id/config mismatch" >&2
+    exit 1
+}
+
+[ -n "$RELEASE_TAG" ] || {
+    echo "ERROR: release_tag missing from configuration" >&2
+    exit 1
+}
+
+[ -n "$SOURCE_COMMIT" ] || {
+    echo "ERROR: source_commit missing from configuration" >&2
+    exit 1
+}
+
+[ -n "$RUNTIME_SHA256" ] || {
+    echo "ERROR: runtime_sha256 missing from configuration" >&2
+    exit 1
+}
+
+case "$NODE_ID" in
+    *[!A-Za-z0-9._:-]*|"")
+        echo "ERROR: invalid node identity" >&2
+        exit 1
+        ;;
+esac
+
+case "$PEER_ID" in
+    *[!A-Za-z0-9._:-]*|"")
+        echo "ERROR: invalid peer identity" >&2
+        exit 1
+        ;;
+esac
+
+case "$TEP_PUBLIC_KEY" in
+    *[!0-9a-fA-F]*|"")
+        echo "ERROR: invalid TEP public key encoding" >&2
+        exit 1
+        ;;
+esac
+
+[ "${#TEP_PUBLIC_KEY}" -eq 64 ] || {
+    echo "ERROR: TEP public key must be 32 bytes / 64 hex chars" >&2
+    exit 1
+}
+
+TEP_PUBLIC_KEY="$(printf '%s' "$TEP_PUBLIC_KEY" | tr 'A-F' 'a-f')"
+
+NETWORK_ROOT="$IDENTITY_ROOT/$NETWORK"
+IDENTITY="$NETWORK_ROOT/identity"
+ANTI_REPLAY="$NETWORK_ROOT/anti-replay"
+EVIDENCE="$NETWORK_ROOT/evidence"
+
+install -d -m 0700 "$IDENTITY_ROOT"
+install -d -m 0700 "$NETWORK_ROOT"
+install -d -m 0700 "$IDENTITY"
+install -d -m 0700 "$ANTI_REPLAY"
+install -d -m 0700 "$EVIDENCE"
+
+PUBLIC="$IDENTITY/public.env"
+SEQUENCE="$ANTI_REPLAY/sequence"
+ENROLLMENT="$EVIDENCE/enrollment.env"
+
+NEW_PUBLIC="$(mktemp "$IDENTITY/.public.XXXXXX")"
+NEW_EVIDENCE="$(mktemp "$EVIDENCE/.enrollment.XXXXXX")"
+
+cleanup() {
+    rm -f "$NEW_PUBLIC" "$NEW_EVIDENCE"
+}
+trap cleanup EXIT
+
+cat > "$NEW_PUBLIC" <<EOF
+network=$NETWORK
+chain_id=$CHAIN_ID
+node_id=$NODE_ID
+peer_id=$PEER_ID
+tep_public_key=$TEP_PUBLIC_KEY
+release_tag=$RELEASE_TAG
+source_commit=$SOURCE_COMMIT
+runtime_sha256=$RUNTIME_SHA256
+EOF
+
+chmod 0600 "$NEW_PUBLIC"
+
+# Existing stable identity is immutable. Re-running with exactly the same
+# public binding is idempotent.
+if [ -f "$PUBLIC" ]; then
+    if ! cmp -s "$PUBLIC" "$NEW_PUBLIC"; then
+        echo "ERROR: refusing to replace existing stable node identity" >&2
+        exit 1
+    fi
+else
+    mv "$NEW_PUBLIC" "$PUBLIC"
+fi
+
+# Persistent anti-replay state. Enrollment preparation itself starts at zero;
+# later authenticated control-plane operations advance it rather than replacing
+# the identity.
+if [ ! -f "$SEQUENCE" ]; then
+    printf '0\n' > "$SEQUENCE"
+    chmod 0600 "$SEQUENCE"
+fi
+
+case "$(cat "$SEQUENCE")" in
+    ''|*[!0-9]*)
+        echo "ERROR: invalid anti-replay sequence state" >&2
+        exit 1
+        ;;
+esac
+
+PUBLIC_SHA256="$(sha256sum "$PUBLIC" | awk '{print $1}')"
+
+cat > "$NEW_EVIDENCE" <<EOF
+enrollment_state=prepared
+network=$NETWORK
+chain_id=$CHAIN_ID
+node_id=$NODE_ID
+peer_id=$PEER_ID
+tep_public_key=$TEP_PUBLIC_KEY
+release_tag=$RELEASE_TAG
+source_commit=$SOURCE_COMMIT
+runtime_sha256=$RUNTIME_SHA256
+identity_sha256=$PUBLIC_SHA256
+anti_replay_sequence=$(cat "$SEQUENCE")
+private_key_exported=no
+validator_enrollment=no
+control_plane_contacted=no
+EOF
+
+chmod 0600 "$NEW_EVIDENCE"
+mv "$NEW_EVIDENCE" "$ENROLLMENT"
+
+trap - EXIT
+rm -f "$NEW_PUBLIC"
+
+echo "network=$NETWORK"
+echo "chain_id=$CHAIN_ID"
+echo "node_id=$NODE_ID"
+echo "peer_id=$PEER_ID"
+echo "identity=$PUBLIC"
+echo "anti-replay=$SEQUENCE"
+echo "enrollment_evidence=$ENROLLMENT"
+echo "PRIVATE_KEY_EXPORTED=no"
+echo "VALIDATOR_ENROLLMENT=no"
+echo "CONTROL_PLANE_CONTACTED=no"
+echo "ENROLLMENT_STATE=PREPARED"

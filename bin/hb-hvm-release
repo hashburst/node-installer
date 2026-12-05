@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TAG="v1.0.1-mainnet"
+SOURCE_COMMIT_EXPECTED="95c1317d5095221b1f0609dac54484c129f513e3"
+
+TARBALL="hashburst-v1.0.1-mainnet-linux-amd64.tar.gz"
+TARBALL_SHA256="a967cdce557db557d97ad4be74e92d7d577fa4e03aaa2ea2249528dd2dde8214"
+
+RUNTIME_SHA256="180c95e92d150cec96e08fc03a938e3c3bd6f903a7e08666df1ffcc6c3a6f296"
+
+# Digest of the exact PEM file distributed by the canonical GitHub Release.
+SIGNING_KEY_FILE_SHA256="d5fdc006c8c5e44e89b308e0393cf8bc8da768d9ee236c2996acb989636e957e"
+
+# Production signing identity fingerprint. Kept separately from the PEM
+# serialization digest; these values must never be conflated.
+SIGNING_KEY_IDENTITY_SHA256="6ab39d078a95644e8efc569c307a9c373723b871c771d9381440c79aa6b7e10d"
+
+RELEASE_BASE="https://github.com/hashburst/blockchain/releases/download/${TAG}"
+
+STAGE_DIR=""
+
+usage() {
+    cat <<EOF
+HashBurst HVM Production Release Consumer
+
+Usage:
+  hb-hvm-release --stage-dir PATH
+
+Consumes:
+  ${TAG}
+
+The consumer:
+  - downloads the canonical precompiled production archive
+  - verifies its external SHA-256
+  - extracts only into staging
+  - verifies the production Ed25519 trust anchor
+  - verifies SHA256SUMS.sig
+  - verifies SHA256SUMS
+  - verifies SOURCE_COMMIT
+  - preserves MANIFEST.json
+  - preserves PROVENANCE.json
+  - preserves SBOM.cdx.json
+
+No Git checkout and no Go toolchain are required.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --stage-dir)
+            [ "$#" -ge 2 ] || {
+                echo "ERROR: --stage-dir requires PATH" >&2
+                exit 2
+            }
+            STAGE_DIR="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -n "$STAGE_DIR" ] || {
+    echo "ERROR: --stage-dir is required" >&2
+    exit 2
+}
+
+for cmd in curl sha256sum tar openssl awk grep cmp mktemp; do
+    command -v "$cmd" >/dev/null 2>&1 || {
+        echo "ERROR: required command missing: $cmd" >&2
+        exit 1
+    }
+done
+
+case "$STAGE_DIR" in
+    /|"")
+        echo "ERROR: unsafe staging path" >&2
+        exit 1
+        ;;
+esac
+
+mkdir -p "$STAGE_DIR"
+
+WORK="$(mktemp -d "${STAGE_DIR%/}/.nip2.XXXXXX")"
+
+cleanup() {
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+ARCHIVE="$WORK/$TARBALL"
+EXTRACTED="$WORK/extracted"
+mkdir -p "$EXTRACTED"
+
+echo "=== HashBurst HVM production release consumer ==="
+echo "TAG=$TAG"
+
+curl \
+    --fail \
+    --location \
+    --proto '=https' \
+    --tlsv1.2 \
+    --output "$ARCHIVE" \
+    "$RELEASE_BASE/$TARBALL"
+
+printf '%s  %s\n' "$TARBALL_SHA256" "$ARCHIVE" |
+    sha256sum -c -
+
+echo "ARCHIVE_SHA256=PASS"
+
+# Reject absolute paths, traversal and links before extraction.
+while IFS= read -r entry; do
+    case "$entry" in
+        /*|../*|*/../*|*/..)
+            echo "ERROR: unsafe archive entry: $entry" >&2
+            exit 1
+            ;;
+    esac
+done < <(tar -tzf "$ARCHIVE")
+
+if tar -tvzf "$ARCHIVE" |
+   awk '$1 ~ /^[lh]/ { found=1 } END { exit(found ? 0 : 1) }'
+then
+    echo "ERROR: archive contains symbolic or hard links" >&2
+    exit 1
+fi
+
+tar \
+    --extract \
+    --gzip \
+    --file "$ARCHIVE" \
+    --directory "$EXTRACTED" \
+    --no-same-owner \
+    --no-same-permissions
+
+# Resolve the signed package root fail-closed.
+#
+# The canonical release archive may wrap the signed package in one directory.
+# Never guess from the archive filename and never recursively accept multiple
+# candidates: exactly one directory containing SHA256SUMS must exist.
+mapfile -t PACKAGE_CANDIDATES < <(
+    find "$EXTRACTED" -maxdepth 2 -type f -name SHA256SUMS -printf '%h\n' |
+    sort -u
+)
+
+[ "${#PACKAGE_CANDIDATES[@]}" -eq 1 ] || {
+    echo "ERROR: expected exactly one signed package root; found ${#PACKAGE_CANDIDATES[@]}" >&2
+    printf 'CANDIDATE=%s\n' "${PACKAGE_CANDIDATES[@]}" >&2 || true
+    exit 1
+}
+
+PACKAGE="${PACKAGE_CANDIDATES[0]}"
+
+case "$PACKAGE" in
+    "$EXTRACTED"|"$EXTRACTED"/*)
+        ;;
+    *)
+        echo "ERROR: signed package root escaped staging" >&2
+        exit 1
+        ;;
+esac
+
+echo "SIGNED_PACKAGE_ROOT=$PACKAGE"
+
+for required in \
+    SHA256SUMS \
+    SHA256SUMS.sig \
+    release-ed25519.pub.pem \
+    SOURCE_COMMIT \
+    MANIFEST.json \
+    PROVENANCE.json \
+    SBOM.cdx.json \
+    hashburst-mainnet \
+    hashburst-testnet \
+    hvm-mainnet-evm-gateway
+do
+    [ -f "$PACKAGE/$required" ] || {
+        echo "ERROR: signed package member missing: $required" >&2
+        exit 1
+    }
+done
+
+ACTUAL_KEY_SHA="$(
+    sha256sum "$PACKAGE/release-ed25519.pub.pem" |
+    awk '{print $1}'
+)"
+
+[ "$ACTUAL_KEY_SHA" = "$SIGNING_KEY_FILE_SHA256" ] || {
+    echo "ERROR: production signing trust anchor mismatch" >&2
+    exit 1
+}
+
+echo "ED25519_TRUST_ANCHOR=PASS"
+
+(
+    cd "$PACKAGE"
+
+    openssl pkeyutl \
+        -verify \
+        -pubin \
+        -inkey release-ed25519.pub.pem \
+        -sigfile SHA256SUMS.sig \
+        -rawin \
+        -in SHA256SUMS
+)
+
+echo "SHA256SUMS_SIGNATURE=PASS"
+
+(
+    cd "$PACKAGE"
+    sha256sum -c SHA256SUMS
+)
+
+echo "SIGNED_PAYLOAD_SHA256=PASS"
+
+ACTUAL_SOURCE="$(
+    tr -d '[:space:]' < "$PACKAGE/SOURCE_COMMIT"
+)"
+
+[ "$ACTUAL_SOURCE" = "$SOURCE_COMMIT_EXPECTED" ] || {
+    echo "ERROR: SOURCE_COMMIT mismatch" >&2
+    exit 1
+}
+
+echo "SOURCE_COMMIT=PASS"
+
+ACTUAL_RUNTIME="$(
+    sha256sum "$PACKAGE/hashburst-mainnet" |
+    awk '{print $1}'
+)"
+
+[ "$ACTUAL_RUNTIME" = "$RUNTIME_SHA256" ] || {
+    echo "ERROR: mainnet runtime digest mismatch" >&2
+    exit 1
+}
+
+echo "MAINNET_RUNTIME_SHA256=PASS"
+
+# Publish staging only after every verification above succeeds.
+FINAL="$STAGE_DIR/$TAG"
+
+[ ! -e "$FINAL" ] || {
+    echo "ERROR: verified staging already exists: $FINAL" >&2
+    exit 1
+}
+
+mv "$PACKAGE" "$FINAL"
+
+cat > "$FINAL/NIP2-VERIFIED" <<EOF
+TAG=$TAG
+SOURCE_COMMIT=$SOURCE_COMMIT_EXPECTED
+TARBALL=$TARBALL
+TARBALL_SHA256=$TARBALL_SHA256
+RUNTIME_SHA256=$RUNTIME_SHA256
+SIGNING_KEY_FILE_SHA256=$SIGNING_KEY_FILE_SHA256
+SIGNING_KEY_IDENTITY_SHA256=$SIGNING_KEY_IDENTITY_SHA256
+VERIFIED=yes
+EOF
+
+trap - EXIT
+rm -rf "$WORK"
+
+echo "VERIFIED_STAGE=$FINAL"
+echo "NIP2_VERIFIED_STAGING=PASS"

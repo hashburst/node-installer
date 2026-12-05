@@ -1,0 +1,305 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Lifecycle operations must not depend on the caller's working directory.
+# In particular, an unprivileged service account may inherit /root from
+# runuser/sudo even though it cannot traverse that directory.
+cd /
+
+ACTION=""
+INSTALL_ROOT=""
+TARGET_RELEASE=""
+IDENTITY_ROOT=""
+
+usage() {
+    cat <<'EOF'
+HashBurst HVM release lifecycle manager
+
+Usage:
+  hb-hvm-lifecycle upgrade \
+    --install-root PATH \
+    --target-release TAG \
+    [--identity-root PATH]
+
+  hb-hvm-lifecycle rollback \
+    --install-root PATH \
+    [--target-release TAG] \
+    [--identity-root PATH]
+
+Contract:
+  - operates only on already installed releases
+  - target release must carry NIP2-VERIFIED
+  - current and last-known-good transitions are atomic
+  - identity is preserved
+  - anti-replay state is preserved
+  - no service start/stop/restart is performed
+EOF
+}
+
+[ "$#" -gt 0 ] || {
+    usage >&2
+    exit 2
+}
+
+ACTION="$1"
+shift
+
+case "$ACTION" in
+    upgrade|rollback)
+        ;;
+    -h|--help)
+        usage
+        exit 0
+        ;;
+    *)
+        echo "ERROR: unsupported lifecycle action: $ACTION" >&2
+        exit 2
+        ;;
+esac
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --install-root)
+            INSTALL_ROOT="${2:-}"
+            shift 2
+            ;;
+        --target-release)
+            TARGET_RELEASE="${2:-}"
+            shift 2
+            ;;
+        --identity-root)
+            IDENTITY_ROOT="${2:-}"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -n "$INSTALL_ROOT" ] || {
+    echo "ERROR: --install-root is required" >&2
+    exit 2
+}
+
+RELEASES="$INSTALL_ROOT/releases"
+CURRENT="$INSTALL_ROOT/current"
+LKG="$INSTALL_ROOT/last-known-good"
+
+[ -d "$RELEASES" ] || {
+    echo "ERROR: release store missing" >&2
+    exit 1
+}
+
+[ -L "$CURRENT" ] || {
+    echo "ERROR: current release pointer missing" >&2
+    exit 1
+}
+
+RELEASES_REAL="$(readlink -f "$RELEASES")"
+CURRENT_REAL="$(readlink -f "$CURRENT")"
+
+case "$CURRENT_REAL" in
+    "$RELEASES_REAL"/*)
+        ;;
+    *)
+        echo "ERROR: current release escapes release store" >&2
+        exit 1
+        ;;
+esac
+
+CURRENT_TAG="$(basename "$CURRENT_REAL")"
+
+verified_marker() {
+    local release="$1"
+
+    if [ -f "$release/NIP2-VERIFIED" ]; then
+        printf '%s\n' "$release/NIP2-VERIFIED"
+        return 0
+    fi
+
+    if [ -f "$release/.NIP2-VERIFIED" ]; then
+        printf '%s\n' "$release/.NIP2-VERIFIED"
+        return 0
+    fi
+
+    return 1
+}
+
+validate_release() {
+    local tag="$1"
+    local release="$RELEASES/$tag"
+    local real=""
+
+    [ -n "$tag" ] || {
+        echo "ERROR: target release missing" >&2
+        return 1
+    }
+
+    [ -d "$release" ] || {
+        echo "ERROR: target release missing: $tag" >&2
+        return 1
+    }
+
+    real="$(readlink -f "$release")"
+
+    case "$real" in
+        "$RELEASES_REAL"/*)
+            ;;
+        *)
+            echo "ERROR: target release escapes release store" >&2
+            return 1
+            ;;
+    esac
+
+    if ! verified_marker "$real" >/dev/null; then
+        echo "ERROR: unverified target release rejected: $tag" >&2
+        return 1
+    fi
+
+    printf '%s\n' "$real"
+}
+
+snapshot_identity() {
+    local root="$1"
+
+    [ -n "$root" ] || return 0
+    [ -d "$root" ] || {
+        echo "ERROR: identity root missing" >&2
+        return 1
+    }
+
+    find "$root" -type f \
+        \( \
+            -path '*/identity/*' -o \
+            -path '*/anti-replay/*' \
+        \) \
+        -print0 \
+        | sort -z \
+        | xargs -0 -r sha256sum
+}
+
+atomic_pointer() {
+    local link="$1"
+    local tag="$2"
+    local tmp="${link}.tmp.$$"
+
+    rm -f "$tmp"
+
+    # ln creates the replacement symlink; mv commits it atomically.
+    ln -s "releases/$tag" "$tmp"
+    mv -Tf "$tmp" "$link"
+}
+
+IDENTITY_BEFORE="$(snapshot_identity "$IDENTITY_ROOT")"
+
+case "$ACTION" in
+    upgrade)
+        [ -n "$TARGET_RELEASE" ] || {
+            echo "ERROR: target release missing for upgrade" >&2
+            exit 1
+        }
+
+        TARGET_REAL="$(validate_release "$TARGET_RELEASE")"
+
+        [ "$TARGET_REAL" != "$CURRENT_REAL" ] || {
+            echo "ERROR: target release is already current" >&2
+            exit 1
+        }
+
+        # Validate before touching either pointer.
+        validate_release "$CURRENT_TAG" >/dev/null
+
+        # Preserve current as last-known-good before switching current.
+        atomic_pointer "$LKG" "$CURRENT_TAG"
+
+        # Commit upgrade.
+        atomic_pointer "$CURRENT" "$TARGET_RELEASE"
+
+        NEW_CURRENT_REAL="$(readlink -f "$CURRENT")"
+
+        [ "$NEW_CURRENT_REAL" = "$TARGET_REAL" ] || {
+            echo "ERROR: current pointer transition failed" >&2
+            exit 1
+        }
+
+        [ "$(readlink -f "$LKG")" = "$CURRENT_REAL" ] || {
+            echo "ERROR: last-known-good pointer transition failed" >&2
+            exit 1
+        }
+
+        echo "action=upgrade"
+        echo "previous_release=$CURRENT_TAG"
+        echo "current_release=$TARGET_RELEASE"
+        echo "last_known_good=$CURRENT_TAG"
+        ;;
+
+    rollback)
+        if [ -n "$TARGET_RELEASE" ]; then
+            ROLLBACK_TAG="$TARGET_RELEASE"
+        else
+            [ -L "$LKG" ] || {
+                echo "ERROR: last-known-good release missing" >&2
+                exit 1
+            }
+
+            LKG_REAL="$(readlink -f "$LKG")"
+
+            case "$LKG_REAL" in
+                "$RELEASES_REAL"/*)
+                    ;;
+                *)
+                    echo "ERROR: last-known-good escapes release store" >&2
+                    exit 1
+                    ;;
+            esac
+
+            ROLLBACK_TAG="$(basename "$LKG_REAL")"
+        fi
+
+        ROLLBACK_REAL="$(validate_release "$ROLLBACK_TAG")"
+
+        [ "$ROLLBACK_REAL" != "$CURRENT_REAL" ] || {
+            echo "ERROR: rollback target is already current" >&2
+            exit 1
+        }
+
+        # Preserve the release being left as the next last-known-good.
+        atomic_pointer "$LKG" "$CURRENT_TAG"
+
+        # Commit rollback.
+        atomic_pointer "$CURRENT" "$ROLLBACK_TAG"
+
+        [ "$(readlink -f "$CURRENT")" = "$ROLLBACK_REAL" ] || {
+            echo "ERROR: rollback current pointer transition failed" >&2
+            exit 1
+        }
+
+        [ "$(readlink -f "$LKG")" = "$CURRENT_REAL" ] || {
+            echo "ERROR: rollback last-known-good transition failed" >&2
+            exit 1
+        }
+
+        echo "action=rollback"
+        echo "previous_release=$CURRENT_TAG"
+        echo "current_release=$ROLLBACK_TAG"
+        echo "last_known_good=$CURRENT_TAG"
+        ;;
+esac
+
+IDENTITY_AFTER="$(snapshot_identity "$IDENTITY_ROOT")"
+
+[ "$IDENTITY_BEFORE" = "$IDENTITY_AFTER" ] || {
+    echo "ERROR: identity or anti-replay preservation failure" >&2
+    exit 1
+}
+
+echo "IDENTITY_PRESERVED=yes"
+echo "ANTI_REPLAY_PRESERVED=yes"
+echo "SERVICE_RESTARTED=no"
+echo "LIFECYCLE_TRANSITION=PASS"

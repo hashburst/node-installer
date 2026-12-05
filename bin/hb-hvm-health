@@ -1,0 +1,344 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+NETWORK=""
+INSTALL_ROOT=""
+CONFIG_ROOT=""
+IDENTITY_ROOT=""
+SYSTEMD_ROOT=""
+STATUS_FILE=""
+
+usage() {
+    cat <<EOF
+HashBurst HVM read-only health/runtime verifier
+
+Usage:
+  hb-hvm-health \
+    --network mainnet|testnet \
+    --install-root PATH \
+    --config-root PATH \
+    --identity-root PATH \
+    --systemd-root PATH \
+    --status-file PATH
+
+The status file is externally acquired runtime telemetry.
+
+Required fields:
+  active=yes
+  chain_id=<chain>
+  runtime_sha256=<sha256>
+  node_id=<id>
+  peer_id=<id>
+  tep_public_key=<hex>
+  peer_count=<integer>
+  height=<integer>
+
+This command does not start, restart, enable or mutate services.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --network)
+            NETWORK="${2:-}"
+            shift 2
+            ;;
+        --install-root)
+            INSTALL_ROOT="${2:-}"
+            shift 2
+            ;;
+        --config-root)
+            CONFIG_ROOT="${2:-}"
+            shift 2
+            ;;
+        --identity-root)
+            IDENTITY_ROOT="${2:-}"
+            shift 2
+            ;;
+        --systemd-root)
+            SYSTEMD_ROOT="${2:-}"
+            shift 2
+            ;;
+        --status-file)
+            STATUS_FILE="${2:-}"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            exit 2
+            ;;
+    esac
+done
+
+for value in \
+    NETWORK \
+    INSTALL_ROOT \
+    CONFIG_ROOT \
+    IDENTITY_ROOT \
+    SYSTEMD_ROOT \
+    STATUS_FILE
+do
+    eval 'current=${'"$value"'}'
+
+    [ -n "$current" ] || {
+        echo "ERROR: required argument missing: $value" >&2
+        exit 2
+    }
+done
+
+case "$NETWORK" in
+    mainnet)
+        EXPECTED_CHAIN_ID=4735489
+        RUNTIME_NAME=hashburst-mainnet
+        UNIT_NAME=hashburst-hvm-mainnet.service
+        ;;
+    testnet)
+        EXPECTED_CHAIN_ID=4735490
+        RUNTIME_NAME=hashburst-testnet
+        UNIT_NAME=hashburst-hvm-testnet.service
+        ;;
+    *)
+        echo "ERROR: unsupported network: $NETWORK" >&2
+        exit 1
+        ;;
+esac
+
+CURRENT="$INSTALL_ROOT/current"
+
+[ -L "$CURRENT" ] || {
+    echo "ERROR: current release pointer missing" >&2
+    exit 1
+}
+
+CURRENT_REAL="$(readlink -f "$CURRENT")"
+RELEASES_REAL="$(readlink -f "$INSTALL_ROOT/releases")"
+
+case "$CURRENT_REAL" in
+    "$RELEASES_REAL"/*) ;;
+    *)
+        echo "ERROR: current release escapes release store" >&2
+        exit 1
+        ;;
+esac
+
+RUNTIME="$CURRENT_REAL/$RUNTIME_NAME"
+CONFIG="$CONFIG_ROOT/$NETWORK.conf"
+IDENTITY="$IDENTITY_ROOT/$NETWORK/identity/public.env"
+ANTI_REPLAY="$IDENTITY_ROOT/$NETWORK/anti-replay/sequence"
+EVIDENCE="$IDENTITY_ROOT/$NETWORK/evidence/enrollment.env"
+UNIT="$SYSTEMD_ROOT/$UNIT_NAME"
+
+for file in \
+    "$RUNTIME" \
+    "$CONFIG" \
+    "$IDENTITY" \
+    "$ANTI_REPLAY" \
+    "$EVIDENCE" \
+    "$UNIT" \
+    "$STATUS_FILE"
+do
+    [ -f "$file" ] || {
+        echo "ERROR: required health input missing: $file" >&2
+        exit 1
+    }
+done
+
+[ -x "$RUNTIME" ] || {
+    echo "ERROR: runtime is not executable" >&2
+    exit 1
+}
+
+get_value() {
+    local file="$1"
+    local key="$2"
+
+    awk -F= -v key="$key" '
+        $1 == key {
+            print substr($0, length(key) + 2)
+            exit
+        }
+    ' "$file"
+}
+
+CONFIG_NETWORK="$(get_value "$CONFIG" network)"
+CONFIG_CHAIN_ID="$(get_value "$CONFIG" chain_id)"
+CONFIG_RUNTIME="$(get_value "$CONFIG" runtime)"
+CONFIG_RUNTIME_SHA256="$(get_value "$CONFIG" runtime_sha256)"
+CONFIG_RELEASE="$(get_value "$CONFIG" release_tag)"
+CONFIG_SOURCE="$(get_value "$CONFIG" source_commit)"
+
+IDENTITY_NETWORK="$(get_value "$IDENTITY" network)"
+IDENTITY_CHAIN_ID="$(get_value "$IDENTITY" chain_id)"
+IDENTITY_NODE_ID="$(get_value "$IDENTITY" node_id)"
+IDENTITY_PEER_ID="$(get_value "$IDENTITY" peer_id)"
+IDENTITY_TEP_PUBLIC_KEY="$(get_value "$IDENTITY" tep_public_key)"
+IDENTITY_RELEASE="$(get_value "$IDENTITY" release_tag)"
+IDENTITY_SOURCE="$(get_value "$IDENTITY" source_commit)"
+IDENTITY_RUNTIME_SHA256="$(get_value "$IDENTITY" runtime_sha256)"
+
+ENROLLMENT_STATE="$(get_value "$EVIDENCE" enrollment_state)"
+
+STATUS_ACTIVE="$(get_value "$STATUS_FILE" active)"
+STATUS_CHAIN_ID="$(get_value "$STATUS_FILE" chain_id)"
+STATUS_RUNTIME_SHA256="$(get_value "$STATUS_FILE" runtime_sha256)"
+STATUS_NODE_ID="$(get_value "$STATUS_FILE" node_id)"
+STATUS_PEER_ID="$(get_value "$STATUS_FILE" peer_id)"
+STATUS_TEP_PUBLIC_KEY="$(get_value "$STATUS_FILE" tep_public_key)"
+STATUS_PEER_COUNT="$(get_value "$STATUS_FILE" peer_count)"
+STATUS_HEIGHT="$(get_value "$STATUS_FILE" height)"
+
+[ "$CONFIG_NETWORK" = "$NETWORK" ] || {
+    echo "ERROR: configuration network mismatch" >&2
+    exit 1
+}
+
+[ "$CONFIG_CHAIN_ID" = "$EXPECTED_CHAIN_ID" ] || {
+    echo "ERROR: configuration chain mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_NETWORK" = "$NETWORK" ] || {
+    echo "ERROR: identity network mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_CHAIN_ID" = "$EXPECTED_CHAIN_ID" ] || {
+    echo "ERROR: identity chain mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_RELEASE" = "$CONFIG_RELEASE" ] || {
+    echo "ERROR: identity release mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_SOURCE" = "$CONFIG_SOURCE" ] || {
+    echo "ERROR: identity source mismatch" >&2
+    exit 1
+}
+
+[ "$IDENTITY_RUNTIME_SHA256" = "$CONFIG_RUNTIME_SHA256" ] || {
+    echo "ERROR: identity runtime digest mismatch" >&2
+    exit 1
+}
+
+[ "$ENROLLMENT_STATE" = "prepared" ] || {
+    echo "ERROR: enrollment state mismatch" >&2
+    exit 1
+}
+
+[ "$(readlink -f "$CONFIG_RUNTIME")" = "$RUNTIME" ] || {
+    echo "ERROR: configured runtime/current release mismatch" >&2
+    exit 1
+}
+
+ACTUAL_RUNTIME_SHA256="$(sha256sum "$RUNTIME" | awk '{print $1}')"
+
+[ "$ACTUAL_RUNTIME_SHA256" = "$CONFIG_RUNTIME_SHA256" ] || {
+    echo "ERROR: installed runtime digest mismatch" >&2
+    exit 1
+}
+
+grep -Fxq "ExecStart=$RUNTIME" "$UNIT" || {
+    echo "ERROR: service ExecStart runtime mismatch" >&2
+    exit 1
+}
+
+grep -Fxq \
+  "Environment=HASHBURST_CHAIN_ID=$EXPECTED_CHAIN_ID" \
+  "$UNIT" || {
+    echo "ERROR: service chain mismatch" >&2
+    exit 1
+}
+
+grep -Fxq \
+  "Environment=HASHBURST_IDENTITY=$IDENTITY" \
+  "$UNIT" || {
+    echo "ERROR: service identity mismatch" >&2
+    exit 1
+}
+
+[ "$STATUS_ACTIVE" = "yes" ] || {
+    echo "ERROR: runtime is not active" >&2
+    exit 1
+}
+
+[ "$STATUS_CHAIN_ID" = "$EXPECTED_CHAIN_ID" ] || {
+    echo "ERROR: runtime chain mismatch" >&2
+    exit 1
+}
+
+[ "$STATUS_RUNTIME_SHA256" = "$ACTUAL_RUNTIME_SHA256" ] || {
+    echo "ERROR: runtime status digest mismatch" >&2
+    exit 1
+}
+
+[ "$STATUS_NODE_ID" = "$IDENTITY_NODE_ID" ] || {
+    echo "ERROR: runtime node identity mismatch" >&2
+    exit 1
+}
+
+[ "$STATUS_PEER_ID" = "$IDENTITY_PEER_ID" ] || {
+    echo "ERROR: runtime peer identity mismatch" >&2
+    exit 1
+}
+
+[ "$STATUS_TEP_PUBLIC_KEY" = "$IDENTITY_TEP_PUBLIC_KEY" ] || {
+    echo "ERROR: runtime TEP identity mismatch" >&2
+    exit 1
+}
+
+case "$STATUS_PEER_COUNT" in
+    ''|*[!0-9]*)
+        echo "ERROR: invalid peer_count" >&2
+        exit 1
+        ;;
+esac
+
+case "$STATUS_HEIGHT" in
+    ''|*[!0-9]*)
+        echo "ERROR: invalid height" >&2
+        exit 1
+        ;;
+esac
+
+[ "$STATUS_PEER_COUNT" -gt 0 ] || {
+    echo "ERROR: runtime has no peers" >&2
+    exit 1
+}
+
+[ "$STATUS_HEIGHT" -gt 0 ] || {
+    echo "ERROR: runtime chain has no progress" >&2
+    exit 1
+}
+
+case "$(cat "$ANTI_REPLAY")" in
+    ''|*[!0-9]*)
+        echo "ERROR: invalid anti-replay state" >&2
+        exit 1
+        ;;
+esac
+
+echo "network=$NETWORK"
+echo "chain_id=$EXPECTED_CHAIN_ID"
+echo "runtime=$RUNTIME"
+echo "runtime_sha256=$ACTUAL_RUNTIME_SHA256"
+echo "node_id=$IDENTITY_NODE_ID"
+echo "peer_id=$IDENTITY_PEER_ID"
+echo "tep_public_key=$IDENTITY_TEP_PUBLIC_KEY"
+echo "peer_count=$STATUS_PEER_COUNT"
+echo "height=$STATUS_HEIGHT"
+echo "active=yes"
+echo "RELEASE_BINDING=PASS"
+echo "CONFIGURATION_BINDING=PASS"
+echo "IDENTITY_BINDING=PASS"
+echo "SERVICE_BINDING=PASS"
+echo "RUNTIME_DIGEST=PASS"
+echo "RUNTIME_LIVENESS=PASS"
+echo "PEER_STATE=PASS"
+echo "CHAIN_PROGRESS=PASS"
+echo "HEALTH_RUNTIME_ACCEPTANCE=PASS"
