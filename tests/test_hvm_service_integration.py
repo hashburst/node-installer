@@ -1,3 +1,4 @@
+import json
 #!/usr/bin/env python3
 
 from pathlib import Path
@@ -166,6 +167,52 @@ class ServiceIntegrationContract(unittest.TestCase):
             "control_plane_contacted=no\n"
         )
 
+
+        runtime_json = {
+            "schema": 1,
+            "network": network,
+            "node_id": "fixture-node",
+            "role": "validator",
+            "data_dir": str(config_root / "data" / network),
+            "rpc_listen": (
+                "127.0.0.1:18019"
+                if network == "mainnet"
+                else "127.0.0.1:18029"
+            ),
+            "p2p_listen_ip": "192.0.2.10",
+            "p2p_port": (
+                31317
+                if network == "mainnet"
+                else 31318
+            ),
+            "peer_id": "fixture-peer-id",
+            "p2p_key_file": str(
+                identity_root / network / "p2p.key"
+            ),
+            "validator_id": "fixture-validator",
+            "consensus_key_file": str(
+                identity_root / network / "consensus.key"
+            ),
+            "genesis_hash": "00" * 32,
+            "checkpoint_height": 1,
+            "checkpoint_hash": "11" * 32,
+            "bootnodes": [
+                "/ip4/192.0.2.11/tcp/31317/p2p/fixture-peer"
+            ],
+            "protocol": {
+                "chain_id": int(chain),
+            },
+        }
+
+        (config_root / f"{network}.json").write_text(
+            json.dumps(
+                runtime_json,
+                sort_keys=True,
+                indent=2,
+            )
+            + chr(10)
+        )
+
         return (
             install_root,
             config_root,
@@ -208,11 +255,23 @@ class ServiceIntegrationContract(unittest.TestCase):
             self.assertIn("User=hvm-test", s)
             self.assertIn("Group=hvm-test", s)
             self.assertIn(
-                f"ExecStart={fixture[4].resolve()}",
+                f"ExecStart={fixture[4].resolve()} -config "
+                f"{(fixture[1] / 'mainnet.json').resolve()}",
                 s,
             )
             self.assertIn(
                 "Environment=HASHBURST_CHAIN_ID=4735489",
+                s,
+            )
+
+            self.assertIn(
+                f"Environment=HASHBURST_CONFIG="
+                f"{(fixture[1] / 'mainnet.json').resolve()}",
+                s,
+            )
+            self.assertIn(
+                f"Environment=HASHBURST_INSTALLER_CONFIG="
+                f"{(fixture[1] / 'mainnet.conf').resolve()}",
                 s,
             )
             self.assertIn("Restart=on-failure", s)

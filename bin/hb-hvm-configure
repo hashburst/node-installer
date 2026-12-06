@@ -3,6 +3,7 @@ set -euo pipefail
 
 INSTALL_ROOT=""
 CONFIG_ROOT=""
+RUNTIME_CONFIG_SOURCE=""
 NETWORK=""
 
 usage() {
@@ -13,6 +14,7 @@ Usage:
   hb-hvm-configure \
     --install-root PATH \
     --config-root PATH \
+    [--runtime-config-source PATH] \
     --network mainnet|testnet
 
 Produces deterministic local HVM configuration only.
@@ -33,6 +35,14 @@ while [ "$#" -gt 0 ]; do
         --config-root)
             [ "$#" -ge 2 ] || exit 2
             CONFIG_ROOT="$2"
+            shift 2
+            ;;
+        --runtime-config-source)
+            [ "$#" -ge 2 ] || {
+                echo "ERROR: --runtime-config-source requires value" >&2
+                exit 64
+            }
+            RUNTIME_CONFIG_SOURCE="$2"
             shift 2
             ;;
         --network)
@@ -179,6 +189,97 @@ EOF
 
 chmod 0640 "$TMP"
 
+# Production activation runtime configuration.
+#
+# NIP-4 does not synthesize consensus/network identity.  The runtime JSON is
+# node-specific and must originate from the authorized configuration path
+# (checkpoint/protocol/public identity).  NIP-4 validates its top-level
+# contract and publishes it byte-for-byte atomically.
+RUNTIME_CONFIG="$CONFIG_ROOT/$NETWORK.json"
+
+if [ -n "$RUNTIME_CONFIG_SOURCE" ]; then
+    [ -f "$RUNTIME_CONFIG_SOURCE" ] || {
+        echo "ERROR: runtime configuration source missing" >&2
+        exit 73
+    }
+
+    python3 - "$RUNTIME_CONFIG_SOURCE" "$NETWORK" "$CHAIN_ID" <<'PYJSON'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+network = sys.argv[2]
+chain_id = int(sys.argv[3])
+
+with path.open("r", encoding="utf-8") as fh:
+    cfg = json.load(fh)
+
+required = {
+    "schema",
+    "network",
+    "node_id",
+    "role",
+    "data_dir",
+    "rpc_listen",
+    "p2p_listen_ip",
+    "p2p_port",
+    "peer_id",
+    "p2p_key_file",
+    "validator_id",
+    "consensus_key_file",
+    "genesis_hash",
+    "checkpoint_height",
+    "checkpoint_hash",
+    "bootnodes",
+    "protocol",
+}
+
+if set(cfg) != required:
+    raise SystemExit("runtime configuration top-level schema mismatch")
+
+if cfg["schema"] != 1:
+    raise SystemExit("runtime configuration schema must be 1")
+
+if cfg["network"] != network:
+    raise SystemExit("runtime configuration network mismatch")
+
+if not isinstance(cfg["protocol"], dict):
+    raise SystemExit("runtime protocol must be an object")
+
+if cfg["protocol"].get("chain_id") != chain_id:
+    raise SystemExit("runtime protocol chain_id mismatch")
+
+if not isinstance(cfg["bootnodes"], list) or not cfg["bootnodes"]:
+    raise SystemExit("runtime bootnodes required")
+
+if network == "mainnet":
+    if cfg["rpc_listen"] != "127.0.0.1:18019":
+        raise SystemExit("mainnet RPC contract mismatch")
+    if cfg["p2p_port"] != 31317:
+        raise SystemExit("mainnet P2P contract mismatch")
+    if cfg["role"] not in ("observer", "validator"):
+        raise SystemExit("invalid mainnet role")
+PYJSON
+
+    RUNTIME_TMP="$(mktemp "$CONFIG_ROOT/.${NETWORK}.json.XXXXXX")"
+    trap 'rm -f "$TMP" "${RUNTIME_TMP:-}"' EXIT INT TERM
+
+    cat "$RUNTIME_CONFIG_SOURCE" > "$RUNTIME_TMP"
+    chmod 0640 "$RUNTIME_TMP"
+    mv -f "$RUNTIME_TMP" "$RUNTIME_CONFIG"
+
+    RUNTIME_CONFIG_SHA256="$(
+        sha256sum "$RUNTIME_CONFIG" |
+        awk '{print $1}'
+    )"
+else
+    # Metadata-only configuration must never make an older node-specific
+    # runtime JSON appear authorized for a new activation attempt.
+    rm -f "$RUNTIME_CONFIG"
+    RUNTIME_CONFIG_SHA256=""
+fi
+
 # Atomic configuration publication.
 mv -f "$TMP" "$TARGET"
 trap - EXIT
@@ -188,4 +289,8 @@ echo "chain_id=$CHAIN_ID"
 echo "release_tag=$RELEASE_TAG"
 echo "runtime=$RUNTIME"
 echo "config=$TARGET"
+if [ -n "$RUNTIME_CONFIG_SOURCE" ]; then
+    echo "runtime_config=$RUNTIME_CONFIG"
+    echo "runtime_config_sha256=$RUNTIME_CONFIG_SHA256"
+fi
 echo "CONFIGURATION=PASS"
