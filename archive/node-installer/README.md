@@ -1,8 +1,14 @@
-# HashBurst Node Installer — Historical Releases
+# HashBurst Node Installer Historical Archive
 
-This directory indexes the previous HashBurst Node Installer release line.
+This directory preserves immutable historical snapshots of the HashBurst Node
+Installer distribution preceding v2.2.0.
 
-## Preserved release line
+Each version directory is materialized from its corresponding Git tag and
+contains the complete historical source/distribution tree available at that
+tag, excluding only a recursively inherited `archive/` directory where
+applicable.
+
+Preserved releases:
 
 - v2.1.2
 - v2.1.3
@@ -10,34 +16,12 @@ This directory indexes the previous HashBurst Node Installer release line.
 - v2.1.5
 - v2.1.6
 
-The complete source code for every historical release remains preserved by
-its authoritative Git tag. This directory intentionally does not duplicate
-each complete source tree.
+Each version contains:
 
-Each version directory records the corresponding tag object, commit and Git
-tree and preserves the principal release documentation available in that
-release.
+- `ARCHIVE-PROVENANCE.txt`, binding the snapshot to its source tag, commit and
+  Git tree;
+- `ARCHIVE-MANIFEST.sha256`, containing SHA-256 checksums for every archived
+  file in that version snapshot.
 
-## Distribution boundary
-
-v2.1.6 is the final release of the preceding broad Node Installer
-distribution line.
-
-That line includes installation and integration functions developed for the
-HashBurst node environment, including the historical blockchain, HB-Files,
-private IPFS, transport, replication and optional mining components documented
-by those releases.
-
-The subsequent production installer work introduces the verified HVM release
-consumer, runtime configuration, local enrollment, system service integration,
-health verification and immutable upgrade/rollback lifecycle.
-
-The successor flow does not alter or retroactively redefine releases
-v2.1.2 through v2.1.6.
-
-## Immutability
-
-Historical releases are authoritative at their Git tags.
-
-Do not edit historical release contents retroactively. Corrections and new
-functionality belong to successor releases.
+Historical snapshots must not be edited in place. Corrections or successor
+behavior belong in later releases.

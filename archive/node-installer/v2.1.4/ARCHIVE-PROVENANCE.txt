@@ -1,0 +1,8 @@
+HashBurst Node Installer Historical Archive
+
+VERSION=v2.1.4
+SOURCE_TAG=v2.1.4
+SOURCE_COMMIT=8497c6ccf283062dda168bb79aa2ae88ce9657e9
+SOURCE_TREE=4cdfc996ed3ec03df78bc305a0090900500f663f
+ARCHIVE_PATH=archive/node-installer/v2.1.4
+ARCHIVE_POLICY=immutable-historical-snapshot
