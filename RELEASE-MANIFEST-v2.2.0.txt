@@ -1,0 +1,23 @@
+HashBurst Node Installer v2.2.0 Release Manifest
+
+README.md
+CHANGELOG.md
+RELEASE-PROVENANCE-v2.2.0.txt
+docs/RELEASE-v2.2.0.md
+docs/INSTALL-v2.2.0.md
+docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md
+docs/ENGINEERING-NOMENCLATURE.md
+
+Production installer commands:
+
+bin/hb-hvm-configure
+bin/hb-hvm-enroll
+bin/hb-hvm-health
+bin/hb-hvm-install
+bin/hb-hvm-lifecycle
+bin/hb-hvm-release
+bin/hb-hvm-service
+
+Historical release index:
+
+archive/node-installer/
