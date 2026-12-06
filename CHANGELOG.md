@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.2.0 — Production HVM Node Installer
+
+- introduced verified production release consumption;
+- introduced immutable versioned release storage;
+- added authorized node-specific runtime configuration import and validation;
+- added local enrollment and node identity binding;
+- added production system service generation and runtime configuration binding;
+- added authoritative health and completion-based readiness handling;
+- added verified immutable upgrade and rollback lifecycle;
+- completed non-validator production adoption and Node Installer production acceptance;
+- preserved v2.1.2 through v2.1.6 as the immutable historical distribution line;
+- added historical release provenance archive and engineering nomenclature;
+- added public installation and release-verification documentation.
+
+
 ## 2.1.6 - 2026-08-17
 - Reload the running blockchain node environment during TEP reinstall/upgrade so updated `TEP_PUBKEY` and bootstrap settings are consumed before renewed node registration.
 - Preserve the existing blockchain Peer ID, reward/signing wallet, TEP X25519 identity, private-IPFS swarm identity, admin/panel secrets and relay policy across the reinstall path.
