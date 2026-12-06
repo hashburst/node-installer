@@ -153,11 +153,32 @@ RUNTIME="$CURRENT_REAL/$RUNTIME_NAME"
 }
 
 CONFIG="$CONFIG_ROOT/$NETWORK.conf"
+RUNTIME_CONFIG="$CONFIG_ROOT/$NETWORK.json"
 
 [ -f "$CONFIG" ] || {
     echo "ERROR: configuration missing: $CONFIG" >&2
     exit 1
 }
+
+[ -f "$RUNTIME_CONFIG" ] || {
+    echo "ERROR: runtime configuration missing: $RUNTIME_CONFIG" >&2
+    exit 73
+}
+
+python3 - "$RUNTIME_CONFIG" "$NETWORK" <<'PYJSON'
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    cfg = json.load(fh)
+
+if cfg.get("schema") != 1:
+    raise SystemExit("runtime configuration schema mismatch")
+
+if cfg.get("network") != sys.argv[2]:
+    raise SystemExit("runtime configuration network mismatch")
+PYJSON
+
 
 IDENTITY="$IDENTITY_ROOT/$NETWORK/identity/public.env"
 ANTI_REPLAY="$IDENTITY_ROOT/$NETWORK/anti-replay/sequence"
@@ -310,13 +331,14 @@ After=network-online.target
 Type=simple
 User=${SERVICE_USER}
 Group=${SERVICE_GROUP}
-ExecStart=${RUNTIME}
+ExecStart=${RUNTIME} -config ${RUNTIME_CONFIG}
 Restart=on-failure
 RestartSec=5
 WorkingDirectory=${DATA_DIR}
 Environment=HASHBURST_NETWORK=${NETWORK}
 Environment=HASHBURST_CHAIN_ID=${CHAIN_ID}
-Environment=HASHBURST_CONFIG=${CONFIG}
+Environment=HASHBURST_CONFIG=${RUNTIME_CONFIG}
+Environment=HASHBURST_INSTALLER_CONFIG=${CONFIG}
 Environment=HASHBURST_IDENTITY=${IDENTITY}
 Environment=HASHBURST_ANTI_REPLAY=${ANTI_REPLAY}
 
@@ -350,6 +372,7 @@ echo "chain_id=$CHAIN_ID"
 echo "runtime=$RUNTIME"
 echo "runtime_sha256=$ACTUAL_RUNTIME_SHA256"
 echo "config=$CONFIG"
+echo "runtime_config=$RUNTIME_CONFIG"
 echo "identity=$IDENTITY"
 echo "unit=$UNIT"
 echo "service_user=$SERVICE_USER"
