@@ -1,3 +1,25 @@
+<!-- HASHBURST_PRODUCTION_INSTALLER_BOUNDARY -->
+
+> **Distribution status**
+>
+> The `v2.1.6` documentation below describes the final release of the preceding
+> HashBurst Node Installer distribution line. Releases `v2.1.2` through
+> `v2.1.6` remain preserved as immutable historical releases.
+>
+> The repository now also contains the successor production HVM installation
+> flow: signed release consumption, immutable release storage, authorized
+> runtime configuration, local enrollment, system service integration, health
+> verification, and verified upgrade/rollback lifecycle.
+>
+> Historical release references are available under
+> [`archive/node-installer/`](archive/node-installer/README.md).
+>
+> Production acceptance details are available in
+> [`docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md`](docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md).
+>
+> Engineering terminology is indexed in
+> [`docs/ENGINEERING-NOMENCLATURE.md`](docs/ENGINEERING-NOMENCLATURE.md).
+
 # HashBurst Node Installer v2.1.6
 
 Self-contained HashBurst installer for blockchain, HB-Files sovereign storage,

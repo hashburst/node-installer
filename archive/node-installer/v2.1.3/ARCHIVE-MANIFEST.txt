@@ -1,0 +1,19 @@
+HashBurst Node Installer historical release reference
+
+Version: v2.1.3
+Tag: refs/tags/v2.1.3
+Tag object: 6a16ce5ed1d79ebe5432d14df16474cfc4bf8057
+Commit: 021360dfc96359502310c9c1ebcc9028fa9fb1f8
+Tree: 8ef92f2fea09cfccafb7f9f6eacf04924c4b9229
+
+Authority:
+The complete immutable historical source tree is preserved by Git tag v2.1.3.
+This directory is an index and documentation archive; it is not a duplicated
+source-tree snapshot.
+
+Recovery:
+  git checkout v2.1.3
+or:
+  git archive v2.1.3
+
+Historical files must not be modified retroactively.
