@@ -1,0 +1,24 @@
+{
+  "schema": "hashburst-component-release-manifest-v1",
+  "manifest_owner": {
+    "repository": "hashburst/node-installer",
+    "release": "v2.2.0",
+    "release_commit": "6a53ee0cfe6a5b24ed26312739bc936d6463b6b4",
+    "manifest_base_commit": "2ab02c4faa697815ea32f6339a67398b1fe04911"
+  },
+  "components": [
+    {"name":"blockchain","repository":"hashburst/blockchain","release":"v1.0.1-mainnet","channel":"mainnet","source_commit":"95c1317d5095221b1f0609dac54484c129f513e3","classification":"RELEASED"},
+    {"name":"tep","repository":"hashburst/tep","release":"v1.0.0-mainnet","channel":"mainnet","source_commit":"e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52","classification":"RELEASED"},
+    {"name":"webapp-core","repository":"hashburst/HashBurst-Blockchain-WebApp-Core","release":"v2.0.0","channel":"stable","source_commit":"e3998718adcb936d1c76d2e030d977fbcd3ab36b","classification":"RELEASED","tag_signed":false},
+    {"name":"hvm-framework","repository":"hashburst/blockchain-hvm-framework","release":"v2.0.0","channel":"stable","source_commit":"be367beba45b14c8eae6da0dd1f5d0d0e5fa569b","classification":"RELEASED","annotated_tag_object":"f724e0b4a8d0fd169f3c700916a6398658bf4546","tag_signed":false,"source_archive_sha256":"15c02349cc127beb45ab9f56d63d8cf8f83b46b7e0ced3005d10a85bbb5ad1b0","frontend_subcomponent_version":"0.1.0"},
+    {"name":"node","repository":"hashburst/node","release":"v0.1.0-rc2","channel":"release-candidate","source_commit":"fb37415d8cbd25b419c4f150de6bb06080ab158e","classification":"RC","annotated_tag_object":"1c39a42be4aa678718666f8655b98dc95b79cf3b","tag_signed":false,"source_archive_sha256":"624c35b39e34b938e2cf66d0149788ca89cfeacaf0130020fd66816f155f4655","capabilities":{"mainnet":false,"production_apply":false,"permanent_apply":false,"stable":false}}
+  ],
+  "policy": {
+    "manifest_is_release_binding_only": true,
+    "installer_runtime_changed": false,
+    "component_versions_rewritten": false,
+    "node_rc_promoted": false,
+    "node_mainnet_enabled": false,
+    "node_production_apply_enabled": false
+  }
+}
