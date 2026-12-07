@@ -23,8 +23,11 @@ jobs:
           python -m py_compile tep/*.py patched/hb_tep.py tools/hb_tep_packet_scan.py tools/tep_staging_network_test.py ha/*.py ha/payload/*.py
           python -m py_compile tests/test_tep_installer_v215.py tests/test_tep_nat_runtime_v215.py tests/test_tep_identity_enrichment_v216.py tests/test_tep_ha_agent.py tests/test_tep_ha_protocol.py tests/test_tep_ha_v220.py tests/test_tep_v220_service_roles.py tests/test_v220_hashburst_scope.py tests/v2.1.5_release_regression.py tests/v2.1.6_release_regression.py
           python -m py_compile tests/test_e3_node_rc2_distribution_binding.py
+          python -m py_compile tests/test_e5_component_release_manifest.py
       - name: E3 Node RC2 distribution binding
         run: python -m unittest -v tests.test_e3_node_rc2_distribution_binding
+      - name: E5 component release manifest
+        run: python -m unittest -v tests.test_e5_component_release_manifest
       - name: Archive protection and HA reboot directory
         run: sudo env PATH="$PATH" python -m unittest -v tests.test_archive_install_guard
       - name: Shell syntax
