@@ -1,0 +1,42 @@
+{
+  "schema": "hashburst-node-installer-component-binding-v1",
+  "binding": "hashburst-node-v0.1.0-rc2",
+  "installer": {
+    "repository": "hashburst/node-installer",
+    "release": "v2.2.0",
+    "release_commit": "6a53ee0cfe6a5b24ed26312739bc936d6463b6b4",
+    "binding_base_commit": "df3cdf06b34634e38ba7d6b4e2378a1f82dc4e59"
+  },
+  "component": {
+    "repository": "hashburst/node",
+    "release": "v0.1.0-rc2",
+    "channel": "release-candidate",
+    "source_commit": "fb37415d8cbd25b419c4f150de6bb06080ab158e",
+    "annotated_tag_object": "1c39a42be4aa678718666f8655b98dc95b79cf3b",
+    "tag_signed": false,
+    "source_archive_sha256": "624c35b39e34b938e2cf66d0149788ca89cfeacaf0130020fd66816f155f4655"
+  },
+  "capabilities": {
+    "mainnet": false,
+    "production_apply": false,
+    "permanent_apply": false,
+    "stable": false
+  },
+  "distribution_policy": {
+    "verified_rc_distribution": true,
+    "installer_production_status_does_not_promote_component": true,
+    "post_tag_commits_included": false,
+    "runtime_activation_changed": false,
+    "stable_promotion_authorized": false
+  },
+  "final_ci": {
+    "rc2_conformance": {
+      "run_id": 40865474777,
+      "conclusion": "success"
+    },
+    "rc2_development_tests": {
+      "run_id": 40865474765,
+      "conclusion": "success"
+    }
+  }
+}
