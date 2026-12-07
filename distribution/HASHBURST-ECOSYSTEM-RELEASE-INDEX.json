@@ -1,0 +1,14 @@
+{
+  "schema": "hashburst-ecosystem-release-index-v1",
+  "phase": "E8",
+  "components": [
+    {"name":"blockchain","repository":"hashburst/blockchain","release":"v1.0.1-mainnet","source_commit":"95c1317d5095221b1f0609dac54484c129f513e3","classification":"RELEASED"},
+    {"name":"tep","repository":"hashburst/tep","release":"v1.0.0-mainnet","source_commit":"e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52","classification":"RELEASED"},
+    {"name":"webapp-core","repository":"hashburst/HashBurst-Blockchain-WebApp-Core","release":"v2.0.0","source_commit":"e3998718adcb936d1c76d2e030d977fbcd3ab36b","classification":"RELEASED","tag_signed":false},
+    {"name":"hvm-framework","repository":"hashburst/blockchain-hvm-framework","release":"v2.0.0","source_commit":"be367beba45b14c8eae6da0dd1f5d0d0e5fa569b","classification":"RELEASED","tag_signed":false},
+    {"name":"node","repository":"hashburst/node","release":"v0.1.0-rc2","source_commit":"fb37415d8cbd25b419c4f150de6bb06080ab158e","classification":"RC","tag_signed":false,"prerelease":true,"capabilities":{"mainnet":false,"production_apply":false,"permanent_apply":false,"stable":false}},
+    {"name":"node-installer","repository":"hashburst/node-installer","release":"v2.2.0","source_commit":"6a53ee0cfe6a5b24ed26312739bc936d6463b6b4","classification":"RELEASED"}
+  ],
+  "acceptance": {"E6":"PASS","E7":"PASS"},
+  "policy": {"node_rc_promoted":false,"runtime_mutation":false,"historical_unsigned_tags_resigned":false}
+}
