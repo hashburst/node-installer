@@ -1,0 +1,119 @@
+{
+  "schema": "hashburst-final-ecosystem-acceptance-v1",
+  "phase": "F5",
+  "title": "HashBurst Final Ecosystem Acceptance Record",
+  "acceptance_status": "CLOSED_ACCEPTED",
+  "record_scope": "release, federation, public-surface and residual-component acceptance",
+  "owner_repository": "hashburst/node-installer",
+  "base_main_commit": "fd5825176edec6ab6b0c0d1fd2f4dbe009dba773",
+
+  "phase_e": {
+    "status": "CLOSED",
+    "e5_component_release_manifest_commit": "c4bc344b99a694d3ee88eb21a4f5670fd91c48af",
+    "e8_ecosystem_release_index_commit": "b6d1b4f001bb00d925a343044f8f988d01bf5aeb"
+  },
+
+  "f1": {
+    "name": "Ecosystem Release Reconciliation",
+    "status": "PASS",
+    "classification": "CLOSED",
+    "repository_mutation": false,
+    "deployment_executed": false
+  },
+
+  "f2": {
+    "name": "Production Federation Acceptance",
+    "status": "PASS",
+    "classification": "CLOSED_ACCEPTED",
+    "federation_hosts_expected": 4,
+    "federation_hosts_accepted": 4,
+    "runtime_identity_4of4": true,
+    "service_active_enabled_4of4": true,
+    "local_api_topology_4of4": true,
+    "p2p_listener_4of4": true,
+    "private_key_boundary_4of4": true,
+    "federation_runtime_4of4": true,
+    "service_mutation": false,
+    "config_mutation": false,
+    "deployment_executed": false,
+    "private_key_access": false
+  },
+
+  "hvm": {
+    "release": "v1.0.1-mainnet",
+    "source_commit": "95c1317d5095221b1f0609dac54484c129f513e3",
+    "runtime_sha256": "180c95e92d150cec96e08fc03a938e3c3bd6f903a7e08666df1ffcc6c3a6f296",
+    "chain_id_decimal": 4735489,
+    "chain_id_hex": "0x484201",
+    "client_identity": "HashBurst/HVM-Network/EVM-Cancun"
+  },
+
+  "f3": {
+    "name": "Public Ecosystem Acceptance",
+    "status": "PASS",
+    "classification": "CLOSED_ACCEPTED",
+    "public_https_reachability": true,
+    "chain_id_acceptance": true,
+    "client_identity_acceptance": true,
+    "public_chain_liveness": true,
+    "public_block_read": true,
+    "public_rpc_repeatability": true,
+    "infrastructure_mutation": false,
+    "federation_mutation": false,
+    "webapp_mutation": false
+  },
+
+  "f4": {
+    "name": "Residual Component Classification",
+    "status": "PASS",
+    "classification": "CLOSED_CLASSIFIED",
+    "components": {
+      "hashburst_node_v0.1.0-rc2": {
+        "classification": "KEEP_RC",
+        "stable": false,
+        "mainnet": false,
+        "production_apply": false,
+        "permanent_apply": false,
+        "promotion_executed": false
+      },
+      "mining_accelerator_ai1": {
+        "classification": "SEPARATE_RELEASE_TRACK",
+        "promotion_executed": false
+      },
+      "hb_files_private_ipfs": {
+        "classification": "INTEGRATED_CAPABILITY",
+        "autonomous_e8_release": false
+      },
+      "replication": {
+        "classification": "INTEGRATED_CAPABILITY_FAIL_CLOSED",
+        "automatic_global_enablement": false
+      }
+    }
+  },
+
+  "boundaries": {
+    "retroactive_f1_f3_blocker": false,
+    "runtime_mutation": false,
+    "federation_mutation": false,
+    "webapp_mutation": false,
+    "phase_c_mutation": false,
+    "release_promotion": false,
+    "private_key_access": false,
+    "historical_unsigned_tags_resigned": false
+  },
+
+  "security_follow_up": {
+    "historical_test_token_reference_detected": true,
+    "secret_value_reproduced_in_this_record": false,
+    "final_acceptance_blocker": false,
+    "required_action": "Verify whether the historical test credential remains valid; revoke if necessary and redact it from any public-facing documentation."
+  },
+
+  "final_acceptance": {
+    "ecosystem_release_binding": "PASS",
+    "production_federation": "PASS",
+    "public_ecosystem_surface": "PASS",
+    "residual_component_classification": "PASS",
+    "status": "CLOSED_ACCEPTED"
+  }
+}
