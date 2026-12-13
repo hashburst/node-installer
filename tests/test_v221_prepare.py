@@ -13,4 +13,14 @@ class Tests(unittest.TestCase):
                 if ok: m.unpack(a,dest); self.assertEqual((dest/name).read_bytes(),b'x')
                 else:
                     with self.assertRaises(ValueError): m.unpack(a,dest)
+    def test_safe_executable_modes(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=pathlib.Path(d); a=p/'a.tar.gz'; dest=p/'out'; dest.mkdir()
+            with tarfile.open(a,'w:gz') as t:
+                for name,mode in [('run',0o4755),('config',0o666)]:
+                    i=tarfile.TarInfo(name); i.mode=mode; i.size=1
+                    t.addfile(i,io.BytesIO(b'x'))
+            m.unpack(a,dest)
+            self.assertEqual((dest/'run').stat().st_mode & 0o7777,0o700)
+            self.assertEqual((dest/'config').stat().st_mode & 0o7777,0o600)
 if __name__=='__main__': unittest.main()
