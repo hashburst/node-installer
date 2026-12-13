@@ -14,8 +14,17 @@ class PayoutEVM(unittest.TestCase):
         receipt=w.eth.wait_for_transaction_receipt(factory.constructor(a).transact({"from":a}))
         self.assertEqual(receipt.status,1)
         c=w.eth.contract(address=receipt.contractAddress,abi=factory.abi)
-        network,tx,asset,recipient,proof=[Web3.keccak(text=x) for x in ("network","tx","asset","recipient","proof")]
-        args=(network,tx,0,asset,recipient,123,proof)
+        from lib.external_payout import reconcile
+        from lib.payout_anchor import record_arguments
+        from decimal import Decimal
+        g,t,bh="11"*32,"22"*32,"33"*32
+        def rpc(method,*params):
+            if method=="getblockhash": return g if params[0]==0 else bh
+            if method=="getblockheader": return dict(hash=bh,height=10,confirmations=6)
+            return dict(txid=t,blockhash=bh,confirmations=6,vout=[dict(n=0,value=Decimal("0.00000123"),scriptPubKey={"hex":"51"})])
+        observation=reconcile(rpc,g,t,0,"51",123,6)
+        args=record_arguments(observation,"44"*32,"55"*32,6)
+        network,tx,_,asset,recipient,_,proof=args
         with self.assertRaises(TransactionFailed):
             c.functions.record(*args).transact({"from":b})
         with self.assertRaises(TransactionFailed):
