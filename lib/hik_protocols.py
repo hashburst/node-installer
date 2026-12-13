@@ -14,7 +14,7 @@ def generate():
     keys["hvm"]=enc(ec.generate_private_key(ec.SECP256K1()).private_numbers().private_value.to_bytes(32,"big"))
     return {"keys":keys,"worker_id":secrets.token_hex(16),"worker_auth":secrets.token_hex(32)}
 def validate(data):
-    if set(data)!={"keys","worker_id","worker_auth"} or set(data["keys"])!={"foundation","tep","ipfs","ipns","connect","hvm"}:
+    if set(data)!={"keys","worker_id","worker_auth"} or set(data["keys"]) not in ({"foundation","tep","ipfs","ipns","connect","hvm"},{"foundation","tep","ipfs","ipns","connect","hvm","tep_transport"}):
         raise ValueError("unexpected key scope")
     raw=[dec(v) for v in data["keys"].values()]
     if any(len(v)!=32 for v in raw) or len(set(raw))!=len(raw):
