@@ -9,7 +9,12 @@ def verify(path, expected):
 def stage(cache, fetch=False):
     cache=pathlib.Path(cache)
     cache.mkdir(mode=0o700,parents=True,exist_ok=True)
-    for a in json.loads(LOCK.read_text())['assets']:
+    assets=json.loads(LOCK.read_text())['assets']
+    for a in assets:
+        digest=a.get('sha256')
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError('release digest not pinned: '+a['asset'])
+    for a in assets:
         p=cache/a['asset']
         if p.is_symlink(): raise ValueError('symlink refused')
         if not p.exists():
