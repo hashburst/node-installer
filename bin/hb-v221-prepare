@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Prepare verified, inactive component trees; never execute archive code."""
-import argparse, hashlib, json, os, pathlib, shutil, tarfile, tempfile
+import argparse, hashlib, json, os, pathlib, shutil, tarfile, tempfile, sys
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 
 def unpack(archive, dest):
@@ -28,6 +28,12 @@ def prepare(cache, target):
         digest=a.get('sha256')
         if not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):
             raise ValueError('release digest not pinned: '+a['asset'])
+    node = next(a for a in lock['assets'] if a['repository']=='hashburst/node')
+    if not node.get('source_commit'): raise ValueError('Node signed source commit not pinned')
+    sys.path.insert(0,str(ROOT))
+    from lib.v221_node_signature import verify
+    payload = verify(cache,node['source_commit'])
+    if payload['assets'][node['asset']] != node['sha256']: raise ValueError('Node signed digest mismatch')
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
         work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
         for a in lock['assets']:
