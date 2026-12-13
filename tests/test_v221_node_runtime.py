@@ -30,6 +30,14 @@ class NodeRuntimeTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         install_node(source, runtime, runtime / "state")
                     run.assert_not_called()
+                    with self.assertRaises(RuntimeError):
+                        install_node(source, runtime, state)
+                    run.reset_mock()
+                    alias = root / "alias"
+                    alias.symlink_to(runtime)
+                    with self.assertRaises(ValueError):
+                        install_node(source, runtime, alias / "state")
+                    run.assert_not_called()
                     release = runtime / "releases/v0.2.1"
                     release.mkdir(parents=True)
                     (runtime / "current").symlink_to(release)
