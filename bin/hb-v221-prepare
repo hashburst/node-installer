@@ -24,6 +24,10 @@ def prepare(cache, target):
     if target.exists() or target.is_symlink(): raise ValueError('target already exists')
     lock=json.loads((ROOT/'distribution/v221-artifact-lock.json').read_text())
     if lock['activation_authorized'] is not False: raise ValueError('unexpected activation policy')
+    for a in lock['assets']:
+        digest=a.get('sha256')
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError('release digest not pinned: '+a['asset'])
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
         work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
         for a in lock['assets']:
@@ -33,10 +37,10 @@ def prepare(cache, target):
             with copy.open('rb') as f:
                 if hashlib.file_digest(f,'sha256').hexdigest()!=a['sha256']: raise ValueError('digest mismatch')
             dest=tree/a['repository'].split('/')[-1]; dest.mkdir(); unpack(copy,dest)
-        policies=list((tree/'node').rglob('production-policy-v0.2.0.json'))
+        policies=list((tree/'node').rglob('production-policy-v0.2.1.json'))
         if len(policies)!=1: raise ValueError('node policy missing or ambiguous')
         p=json.loads(policies[0].read_text())
-        if p.get('release')!='v0.2.0' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not False: raise ValueError('node policy mismatch')
+        if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True: raise ValueError('node policy mismatch')
         (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
         os.rename(tree,target)
     print('V221_INACTIVE_COMPONENT_PREPARATION=PASS')
