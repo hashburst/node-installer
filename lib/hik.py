@@ -3,12 +3,12 @@ import base64
 import json
 import os
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption
 
-# Explicit experimental format: not the approved Argon2id production format.
-FORMAT = "hik-experimental-scrypt-v0"
+# Versioned preview; legacy experimental envelopes are not silently reinterpreted.
+FORMAT = "hik-argon2id-preview-v1"
 def enc(b):
     return base64.b64encode(b).decode("ascii")
 def dec(s):
@@ -16,7 +16,7 @@ def dec(s):
 def derive(password, salt):
     if not isinstance(password, str) or len(password) < 12:
         raise ValueError("password must contain at least 12 characters")
-    return Scrypt(salt=salt, length=32, n=2**17, r=8, p=1).derive(password.encode())
+    return Argon2id(salt=salt, length=32, iterations=3, lanes=4, memory_cost=65536).derive(password.encode())
 def generate():
     key = Ed25519PrivateKey.generate()
     return {"identity_private": enc(key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())),

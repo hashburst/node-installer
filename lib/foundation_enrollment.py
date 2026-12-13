@@ -22,3 +22,27 @@ def verify(c, signature, expected, consumed):
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(c["public_key"])).verify(signature,message(c))
     consumed.add(c["nonce"])
     return {"proof_verified":True,"membership_issued":False,"activation_authorized":False}
+
+class ChallengeStore:
+    """Persistent single-use challenges; database must be in a private directory."""
+    def __init__(self, path):
+        import sqlite3
+        self.db = sqlite3.connect(path, timeout=10)
+        self.db.execute("CREATE TABLE IF NOT EXISTS challenges (nonce TEXT PRIMARY KEY, payload BLOB NOT NULL, used INTEGER NOT NULL DEFAULT 0)")
+        self.db.commit()
+    def issue(self, public_key, terms_sha256, language):
+        c = challenge(public_key, terms_sha256, language)
+        with self.db:
+            self.db.execute("INSERT INTO challenges(nonce,payload) VALUES (?,?)",(c["nonce"],message(c)))
+        return c
+    def consume(self,c,signature):
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            row=self.db.execute("SELECT payload,used FROM challenges WHERE nonce=?",(c["nonce"],)).fetchone()
+            if row is None or row[1]:
+                raise ValueError("unknown or consumed challenge")
+            result=verify(c,signature,json.loads(row[0]),set())
+            self.db.execute("UPDATE challenges SET used=1 WHERE nonce=?",(c["nonce"],))
+        return result
+    def close(self):
+        self.db.close()
