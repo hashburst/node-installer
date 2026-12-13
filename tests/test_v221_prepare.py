@@ -23,4 +23,23 @@ class Tests(unittest.TestCase):
             m.unpack(a,dest)
             self.assertEqual((dest/'run').stat().st_mode & 0o7777,0o700)
             self.assertEqual((dest/'config').stat().st_mode & 0o7777,0o600)
+    def test_signed_binding_required(self):
+        import json
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d)
+            (root/'distribution').mkdir()
+            lock={'activation_authorized':False,'assets':[{'repository':'hashburst/node','asset':'HashBurst-Node-v0.2.1.tar.gz','sha256':'a'*64}]}
+            path=root/'distribution/v221-artifact-lock.json'
+            path.write_text(json.dumps(lock))
+            with patch.object(m,'ROOT',root):
+                with self.assertRaisesRegex(ValueError,'source commit not pinned'):
+                    m.prepare(root,root/'target')
+                lock['assets'][0]['source_commit']='b'*40
+                path.write_text(json.dumps(lock))
+                with patch('lib.v221_node_signature.verify',return_value={'assets':{'HashBurst-Node-v0.2.1.tar.gz':'c'*64}}) as verify:
+                    with self.assertRaisesRegex(ValueError,'signed digest mismatch'):
+                        m.prepare(root,root/'target')
+                    verify.assert_called_once_with(root,'b'*40)
+                self.assertFalse((root/'target').exists())
 if __name__=='__main__': unittest.main()
