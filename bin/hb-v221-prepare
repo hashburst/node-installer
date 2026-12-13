@@ -17,7 +17,7 @@ def unpack(archive, dest):
             if m.isdir(): out.mkdir(parents=True,exist_ok=True); continue
             out.parent.mkdir(parents=True,exist_ok=True)
             with t.extractfile(m) as src, out.open('xb') as f: shutil.copyfileobj(src,f)
-            out.chmod(0o600)
+            out.chmod(0o700 if m.mode & 0o111 else 0o600)
 
 def prepare(cache, target):
     cache=pathlib.Path(cache); target=pathlib.Path(target)
@@ -40,7 +40,7 @@ def prepare(cache, target):
         policies=list((tree/'node').rglob('production-policy-v0.2.1.json'))
         if len(policies)!=1: raise ValueError('node policy missing or ambiguous')
         p=json.loads(policies[0].read_text())
-        if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True: raise ValueError('node policy mismatch')
+        if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
         (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
         os.rename(tree,target)
     print('V221_INACTIVE_COMPONENT_PREPARATION=PASS')
