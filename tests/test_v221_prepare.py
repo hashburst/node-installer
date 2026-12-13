@@ -42,4 +42,40 @@ class Tests(unittest.TestCase):
                         m.prepare(root,root/'target')
                     verify.assert_called_once_with(root,'b'*40)
                 self.assertFalse((root/'target').exists())
+    def test_real_signature_and_tamper(self):
+        import hashlib, json, sys
+        from unittest.mock import patch
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        sys.path.insert(0,str(R))
+        from lib import v221_node_signature as verifier
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d)
+            (root/'distribution').mkdir()
+            cache=root/'cache'; cache.mkdir()
+            name='HashBurst-Node-v0.2.1.tar.gz'
+            policy=dict(release='v0.2.1',release_status='accepted',capability_validated=True,public_distribution_authorized=True,production_apply_eligible=False,automatic_production_apply=False)
+            raw=json.dumps(policy).encode()
+            with tarfile.open(cache/name,'w:gz') as t:
+                i=tarfile.TarInfo('HashBurst-Node-v0.2.1/release/production-policy-v0.2.1.json'); i.size=len(raw); t.addfile(i,io.BytesIO(raw))
+            for n in ('manifest.json','sbom.cdx.json','provenance.json'):
+                (cache/n).write_text('{}')
+            assets={n:hashlib.sha256((cache/n).read_bytes()).hexdigest() for n in verifier.REQUIRED}
+            commit='b'*40
+            lock=dict(activation_authorized=False,assets=[dict(repository='hashburst/node',asset=name,sha256=assets[name],source_commit=commit)])
+            (root/'distribution/v221-artifact-lock.json').write_text(json.dumps(lock))
+            key=Ed25519PrivateKey.generate()
+            pub=key.public_key()
+            (cache/'hashburst-release-ed25519-public.pem').write_bytes(pub.public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo))
+            pin=hashlib.sha256(pub.public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).hexdigest()
+            payload=json.dumps(dict(schema='hashburst-node-v021-signed-release-v1',release='v0.2.1',source_commit=commit,automatic_production_apply=False,public_distribution_authorized=True,assets=assets)).encode()
+            (cache/'release-payload.json').write_bytes(payload)
+            (cache/'release-payload.sig').write_bytes(key.sign(payload))
+            with patch.object(m,'ROOT',root), patch.object(verifier,'PIN',pin):
+                m.prepare(cache,root/'target')
+                self.assertTrue((root/'target/PREPARED.json').is_file())
+                (cache/'manifest.json').write_text('tampered')
+                with self.assertRaises(ValueError):
+                    m.prepare(cache,root/'rejected')
+                self.assertFalse((root/'rejected').exists())
 if __name__=='__main__': unittest.main()
