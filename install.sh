@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# v2.2.1 inactive component preparation; no activation.
+if [ "${1:-}" = --prepare-v221 ]; then
+  shift
+  exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-prepare" "$@"
+fi
+
+# v2.2.1 verified upstream staging; no service or identity changes.
+if [ "${1:-}" = --stage-v221 ]; then
+  shift
+  exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-stage" "$@"
+fi
+
 VERSION="2.1.6"
 ROLE="storage"                    # storage | full | blockchain | edge
 STORAGE_ROLE=""                  # primary | secondary | edge

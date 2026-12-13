@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+import argparse, hashlib, json, pathlib, os, tempfile, urllib.request, shutil
+ROOT=pathlib.Path(__file__).resolve().parent.parent
+LOCK=ROOT/'distribution/v221-artifact-lock.json'
+def verify(path, expected):
+    with path.open('rb') as f:
+        if hashlib.file_digest(f,'sha256').hexdigest()!=expected:
+            raise ValueError('artifact digest mismatch: '+path.name)
+def stage(cache, fetch=False):
+    cache=pathlib.Path(cache)
+    cache.mkdir(mode=0o700,parents=True,exist_ok=True)
+    for a in json.loads(LOCK.read_text())['assets']:
+        p=cache/a['asset']
+        if p.is_symlink(): raise ValueError('symlink refused')
+        if not p.exists():
+            if not fetch: raise FileNotFoundError(p.name)
+            url='https://github.com/'+a['repository']+'/releases/download/'+a['tag']+'/'+a['asset']
+            with tempfile.NamedTemporaryFile(dir=cache,delete=False) as f:
+                tmp=pathlib.Path(f.name)
+                try:
+                    with urllib.request.urlopen(url,timeout=60) as response: shutil.copyfileobj(response,f)
+                    f.flush(); verify(tmp,a['sha256']); os.link(tmp,p)
+                finally: tmp.unlink(missing_ok=True)
+        verify(p,a['sha256'])
+    print('V221_ARTIFACT_DIGESTS=PASS')
+if __name__=='__main__':
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--fetch',action='store_true'); a=p.parse_args(); stage(a.cache,a.fetch)

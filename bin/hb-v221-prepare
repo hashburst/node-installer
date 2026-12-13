@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Prepare verified, inactive component trees; never execute archive code."""
+import argparse, hashlib, json, os, pathlib, shutil, tarfile, tempfile
+ROOT=pathlib.Path(__file__).resolve().parent.parent
+
+def unpack(archive, dest):
+    with tarfile.open(archive,'r:gz') as t:
+        seen=set(); total=0
+        for m in t:
+            p=pathlib.PurePosixPath(m.name)
+            if p.is_absolute() or '..' in p.parts or not (m.isfile() or m.isdir()):
+                raise ValueError('unsafe archive member')
+            if p in seen: raise ValueError('duplicate archive member')
+            seen.add(p); total+=m.size
+            if total>4*1024**3 or len(seen)>200000: raise ValueError('archive limit')
+            out=dest.joinpath(*p.parts)
+            if m.isdir(): out.mkdir(parents=True,exist_ok=True); continue
+            out.parent.mkdir(parents=True,exist_ok=True)
+            with t.extractfile(m) as src, out.open('xb') as f: shutil.copyfileobj(src,f)
+            out.chmod(0o600)
+
+def prepare(cache, target):
+    cache=pathlib.Path(cache); target=pathlib.Path(target)
+    if target.exists() or target.is_symlink(): raise ValueError('target already exists')
+    lock=json.loads((ROOT/'distribution/v221-artifact-lock.json').read_text())
+    if lock['activation_authorized'] is not False: raise ValueError('unexpected activation policy')
+    with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
+        work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
+        for a in lock['assets']:
+            src=cache/a['asset']; copy=work/a['asset']
+            if src.is_symlink() or not src.is_file(): raise ValueError('invalid asset')
+            shutil.copyfile(src,copy)
+            with copy.open('rb') as f:
+                if hashlib.file_digest(f,'sha256').hexdigest()!=a['sha256']: raise ValueError('digest mismatch')
+            dest=tree/a['repository'].split('/')[-1]; dest.mkdir(); unpack(copy,dest)
+        policies=list((tree/'node').rglob('production-policy-v0.2.0.json'))
+        if len(policies)!=1: raise ValueError('node policy missing or ambiguous')
+        p=json.loads(policies[0].read_text())
+        if p.get('release')!='v0.2.0' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not False: raise ValueError('node policy mismatch')
+        (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
+        os.rename(tree,target)
+    print('V221_INACTIVE_COMPONENT_PREPARATION=PASS')
+if __name__=='__main__':
+    os.umask(0o077)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); a=p.parse_args(); prepare(a.cache,a.target)

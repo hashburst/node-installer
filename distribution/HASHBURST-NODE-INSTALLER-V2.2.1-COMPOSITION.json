@@ -1,0 +1,21 @@
+{
+  "schema":"hashburst-node-installer-composition-v1","installer_release":"v2.2.1","base_release":"v2.2.0","base_main_commit":"2d8357fb4b825ad047c25d820baa5313f2954388",
+  "policy":{"new_full_node_architecture":false,"composition_patch_only":true,"preserve_hvm":true,"preserve_hb_files":true,"preserve_storage_aggregator":true,"preserve_historical_acceptance_records":true,"automatic_production_apply":false,"public_distribution_authorized":false},
+  "components":{
+    "hvm":{"repository":"hashburst/blockchain","release":"v1.0.1-mainnet","source_commit":"95c1317d5095221b1f0609dac54484c129f513e3","state":"CURRENT","consumer":"bin/hb-hvm-release","action":"PRESERVE"},
+    "tep":{"repository":"hashburst/tep","release":"v1.0.0-mainnet","source_commit":"e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52","state":"STALE_EMBEDDED_RUNTIME","legacy_onboarding":"bin/hb-tep-onboard","action":"RECONCILE_TO_CANONICAL_RELEASE"},
+    "node":{"repository":"hashburst/node","release":"v0.2.0","source_commit":"05f5a4ece5a2a1eed4ec03731aa0aeaaca123bc4","source_tree":"b348f25c054c3f89c3ef2bafdae1ce4fab2aef04","archive_sha256":"882c8db0730fa21e57164cef1e001c00737bd2b16ba3b044ef34cd113a437c83","public_key_der_sha256":"6ab39d078a95644e8efc569c307a9c373723b871c771d9381440c79aa6b7e10d","state":"CURRENT_EXTERNAL_RELEASE_STALE_IN_V220","action":"ADD_VERIFIED_RELEASE_CONSUMER"},
+    "ai1":{"repository":"hashburst/mining-accelerator","release":"v0.1.4","source_commit":"95092082359686efdbf9f6eed6424d49476720c9","archive_sha256":"1705656a85b8828daf1e43410aaedda19cd9c2a443fde32601c386559fd47f3f","manifest_sha256":"cc7bba8334d5d1257f9632d32e144012542611353a5bfe404b86f315f1a0bf8f","state":"MISSING_FROM_V220_COMPOSITION","action":"ADD_VERIFIED_RELEASE_CONSUMER"},
+    "webapp_core":{"repository":"hashburst/HashBurst-Blockchain-WebApp-Core","release":"v2.0.0","source_commit":"e3998718adcb936d1c76d2e030d977fbcd3ab36b","state":"RELEASE_BOUND_NOT_INSTALLED_BY_V220","action":"ADD_COMPOSITION_BINDING"},
+    "hvm_framework":{"repository":"hashburst/blockchain-hvm-framework","release":"v2.0.0","source_commit":"be367beba45b14c8eae6da0dd1f5d0d0e5fa569b","state":"RELEASE_BOUND_OPTIONAL","action":"DO_NOT_INSTALL_UNLESS_RUNTIME_REQUIRES"},
+    "hb_files":{"state":"PACKAGED_INTEGRATED_CAPABILITY","action":"PRESERVE"},"storage_aggregator":{"state":"PACKAGED_INTEGRATED_CAPABILITY","action":"PRESERVE"}
+  },
+  "provisioning":{
+    "hbt_reward_signing_wallet":{"state":"EXISTS","implementation":"bin/hb-node-wallet-bootstrap","action":"PRESERVE_AND_REBIND"},
+    "tep_identity_address":{"state":"EXISTS_CANONICALLY_IN_TEP_V1","legacy_implementation":"bin/hb-tep-onboard","action":"RECONCILE_TO_TEP_V1"},
+    "ai1_cpuminer_orchestration":{"state":"EXISTS_IN_AI1","action":"CONSUME_RELEASE_DO_NOT_REIMPLEMENT"},
+    "cryptomining_account":{"state":"MISSING_CANONICAL_PROVISIONING_CONTRACT","action":"IMPLEMENT_AS_NEW_FAIL_CLOSED_EXTENSION"},
+    "worker_api_credential_binding":{"state":"MISSING_CANONICAL_PROVISIONING_CONTRACT","action":"IMPLEMENT_WITH_SECRET_PUBLIC_ID_SEPARATION"},
+    "multi_coin_payout_addresses":{"coins":["DOGE","LTC","XMR","RVN","BTC","BCH","DASH","ETC"],"state":"MISSING_CANONICAL_PROVISIONING_CONTRACT","action":"IMPLEMENT_NON_CUSTODIAL_IMPORT_OR_LOCAL_GENERATION"}
+  }
+}
