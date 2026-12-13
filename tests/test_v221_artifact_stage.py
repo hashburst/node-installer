@@ -12,5 +12,6 @@ class StageTests(unittest.TestCase):
         d=json.loads(m.LOCK.read_text()); self.assertFalse(d['activation_authorized']); self.assertEqual(len(d['assets']),4)
     def test_missing(self):
         with tempfile.TemporaryDirectory() as d:
-            with self.assertRaises(FileNotFoundError): m.stage(d)
+            with self.assertRaisesRegex(ValueError,'release digest not pinned'): m.stage(d)
+            self.assertEqual(list(pathlib.Path(d).iterdir()),[])
 if __name__=='__main__': unittest.main()
