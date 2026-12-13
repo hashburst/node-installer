@@ -1,0 +1,5 @@
+# Delivery priority — approved scope
+
+Full historical ZIP inspection is not a release prerequisite. Operator confirms Linux Lite headless shell menu, API-key input, automatic startup and RainbowMiner binaries. These are operator statements, not independent runtime acceptance evidence. Preserve legacy mining configuration and provide terminal upgrade/federation/rotation. Verify actual selected release artifacts and representative upgrade fixtures; do not execute historical root updaters.
+
+Critical path: complete executable orchestrator, HIK, enrollment, terminal/WebApp wizard and runtime/provisioning integration; integrated acceptance; promote Node policy and build; official signing and publication; bind installer digests and release; encrypted middleware backup and verified restore; official Full Node bootstrap on .151; production acceptance and staged real credential rotation; public websites and IT/EN documentation; authorized cleanup after preservation of unique artifacts. No blanket deletion, no automatic production apply, no additional .180 diagnostics. Historical archive inventory is informational, not a blocking gate.
