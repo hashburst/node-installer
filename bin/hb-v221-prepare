@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare verified, inactive component trees; never execute archive code."""
+"""Prepare verified component trees; optional explicit Node-only runtime installation."""
 import argparse, hashlib, json, os, pathlib, shutil, tarfile, tempfile, sys
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 
@@ -52,7 +52,7 @@ def prepare(cache, target, install_node_runtime=False):
             from lib.v221_node_runtime import install_node
             install_node(policies[0].parent.parent, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'))
         os.rename(tree,target)
-    print('V221_INACTIVE_COMPONENT_PREPARATION=PASS')
+    print('V221_NODE_PACKAGE_INSTALL=PASS' if install_node_runtime else 'V221_INACTIVE_COMPONENT_PREPARATION=PASS')
 if __name__=='__main__':
     os.umask(0o077)
     p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime)
