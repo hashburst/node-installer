@@ -105,3 +105,9 @@ jobs:
         run: sudo env PATH="$PATH" bash tests/v216_installer_sandbox.sh "$PWD"
       - name: v2.1.6 release contract
         run: python tests/v2.1.6_release_regression.py
+
+      - name: v2.2.1 composition and inactive artifact preparation
+        run: |
+          python -m py_compile bin/hb-v221-stage bin/hb-v221-prepare
+          python tests/test_v221_composition_reconciliation.py
+          python -m unittest -v tests.test_v221_artifact_stage tests.test_v221_prepare
