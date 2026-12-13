@@ -16,13 +16,18 @@ def install_node(source, runtime, state):
             raise ValueError("Node policy rejected: " + key)
     if os.geteuid() != 0:
         raise PermissionError("root required")
-    if not runtime.is_absolute() or not state.is_absolute() or runtime == state or runtime in state.parents or state in runtime.parents:
+    if not runtime.is_absolute() or not state.is_absolute():
+        raise ValueError("absolute paths required")
+    runtime, state = runtime.resolve(), state.resolve()
+    if runtime == state or runtime in state.parents or state in runtime.parents:
         raise ValueError("runtime and persistent state must be separate absolute paths")
     installer = source / "packaging/install-v0.2.1.sh"
     if not installer.is_file() or installer.is_symlink():
         raise ValueError("official installer missing")
     subprocess.run(["/bin/sh", str(installer.resolve()), str(runtime)], cwd=source,
                    env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HB_NODE_STATE": str(state)}, check=True)
-    if (runtime / "current").resolve() != (runtime / "releases/v0.2.1").resolve():
+    current = runtime / "current"
+    release = runtime / "releases/v0.2.1"
+    if not current.is_symlink() or not release.is_dir() or release.is_symlink() or current.resolve(strict=True) != release.resolve(strict=True):
         raise RuntimeError("Node runtime binding failed")
     return runtime / "current"
