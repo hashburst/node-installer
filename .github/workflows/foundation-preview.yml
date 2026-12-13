@@ -24,3 +24,8 @@ jobs:
           chmod 700 "$d"
           PYTHONDONTWRITEBYTECODE=1 python bin/hb-conformance.py --commit "$GITHUB_SHA" --checkpoint "$d/checks.db"
           PYTHONDONTWRITEBYTECODE=1 python bin/hb-conformance.py --commit "$GITHUB_SHA" --checkpoint "$d/checks.db"
+      - name: Compile payout evidence contract
+        run: |
+          d=$(mktemp -d)
+          npx --yes --package solc@0.8.24 solcjs --bin --abi contracts/PayoutEvidence.sol -o "$d"
+          test -s "$d/contracts_PayoutEvidence_sol_PayoutEvidence.bin"

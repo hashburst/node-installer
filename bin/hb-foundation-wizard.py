@@ -3,7 +3,9 @@
 import argparse,base64,getpass,json,os,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from lib import hik,foundation_enrollment as enrollment
+from lib import hik_protocols as hik,foundation_enrollment as enrollment
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
 
 def main():
     p=argparse.ArgumentParser()
@@ -29,8 +31,9 @@ def main():
     os.umask(0o077)
     store=enrollment.ChallengeStore(a.database)
     try:
-        c=store.issue(base64.b64decode(restored["identity_public"]).hex(),digest,a.language)
-        result=store.consume(c,hik.sign(restored,enrollment.message(c)))
+        key=Ed25519PrivateKey.from_private_bytes(hik.dec(restored["keys"]["foundation"]))
+        c=store.issue(key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex(),digest,a.language)
+        result=store.consume(c,key.sign(enrollment.message(c)))
     finally:
         store.close()
     fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
