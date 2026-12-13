@@ -10,6 +10,7 @@ def main():
     p.add_argument("--language",choices=["it","en"],default="it")
     p.add_argument("--output",required=True)
     p.add_argument("--terms",required=True,type=Path)
+    p.add_argument("--database",required=True,type=Path)
     a=p.parse_args()
     import hashlib
     digest=hashlib.sha256(a.terms.read_bytes()).hexdigest()
@@ -23,8 +24,15 @@ def main():
     identity=hik.generate()
     envelope=hik.seal(identity,password)
     restored=hik.unseal(envelope,password)
-    c=enrollment.challenge(base64.b64decode(restored["identity_public"]).hex(),digest,a.language)
-    result=enrollment.verify(c,hik.sign(restored,enrollment.message(c)),c,set())
+    if a.database.parent.stat().st_mode & 0o077:
+        raise ValueError("database directory must be private")
+    os.umask(0o077)
+    store=enrollment.ChallengeStore(a.database)
+    try:
+        c=store.issue(base64.b64decode(restored["identity_public"]).hex(),digest,a.language)
+        result=store.consume(c,hik.sign(restored,enrollment.message(c)))
+    finally:
+        store.close()
     fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,"w") as f:
         json.dump(envelope,f)
