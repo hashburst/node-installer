@@ -19,7 +19,7 @@ def unpack(archive, dest):
             with t.extractfile(m) as src, out.open('xb') as f: shutil.copyfileobj(src,f)
             out.chmod(0o700 if m.mode & 0o111 else 0o600)
 
-def prepare(cache, target):
+def prepare(cache, target, install_node_runtime=False):
     cache=pathlib.Path(cache); target=pathlib.Path(target)
     if target.exists() or target.is_symlink(): raise ValueError('target already exists')
     lock=json.loads((ROOT/'distribution/v221-artifact-lock.json').read_text())
@@ -48,8 +48,11 @@ def prepare(cache, target):
         p=json.loads(policies[0].read_text())
         if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
         (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
+        if install_node_runtime:
+            from lib.v221_node_runtime import install_node
+            install_node(policies[0].parent.parent, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'))
         os.rename(tree,target)
     print('V221_INACTIVE_COMPONENT_PREPARATION=PASS')
 if __name__=='__main__':
     os.umask(0o077)
-    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); a=p.parse_args(); prepare(a.cache,a.target)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime)
