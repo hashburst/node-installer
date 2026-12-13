@@ -3,9 +3,10 @@
   "assets": [
     {
       "repository": "hashburst/node",
-      "tag": "v0.2.0",
-      "asset": "HashBurst-Node-v0.2.0.tar.gz",
-      "sha256": "882c8db0730fa21e57164cef1e001c00737bd2b16ba3b044ef34cd113a437c83"
+      "tag": "v0.2.1",
+      "asset": "HashBurst-Node-v0.2.1.tar.gz",
+      "sha256": null,
+      "state": "pending_signed_release"
     },
     {
       "repository": "hashburst/tep",
