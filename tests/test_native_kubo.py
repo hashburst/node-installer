@@ -19,7 +19,7 @@ class NativeKubo(unittest.TestCase):
                 p.write_bytes(key);p.chmod(0o600)
                 name="hb-test-"+role
                 ipfs("key","import","--format=libp2p-protobuf-cleartext",name,str(p))
-                rows=[line.split() for line in ipfs("key","list","-l").decode().splitlines()]
+                rows=[line.split() for line in ipfs("key","list","-l","--ipns-base=base58btc").decode().splitlines()]
                 self.assertIn([peer,name],rows)
                 p.unlink()
             content=root/"content"
