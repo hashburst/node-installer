@@ -60,3 +60,4 @@ class NativeBitcoin(unittest.TestCase):
                 proc.terminate()
                 try:proc.wait(timeout=30)
                 except subprocess.TimeoutExpired:proc.kill();proc.wait()
+                finally:proc.stdout.close()

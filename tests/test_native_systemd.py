@@ -23,31 +23,37 @@ class NativeSystemd(unittest.TestCase):
                         return service.verify()
                     time.sleep(.1)
                 return False
+            def restart():
+                ack.unlink(missing_ok=True)
+                service.restart()
             try:
-                command("/usr/bin/systemd-run","--unit="+unit,"--property=PrivateNetwork=yes","--property=NoNewPrivileges=yes","--property=Type=exec",sys.executable,"-c",code,str(config),str(ack))
+                command("/usr/bin/systemd-run","--unit="+unit,"--property=PrivateNetwork=yes","--property=NoNewPrivileges=yes","--property=Type=exec","--property=StartLimitIntervalSec=0",sys.executable,"-c",code,str(config),str(ack))
                 self.assertTrue(observe(old))
                 tx=ConfigTransaction(root,config)
                 def reject(path):
-                    service.restart()
+                    restart()
                     self.assertTrue(observe(new))
                     return False
                 with self.assertRaises(RuntimeError):tx.apply(new,reject)
-                service.restart()
+                restart()
                 self.assertTrue(observe(old))
                 self.assertEqual(config.read_bytes(),old)
                 def interrupt(path):
-                    service.restart()
+                    restart()
                     self.assertTrue(observe(new))
                     raise KeyboardInterrupt
                 with self.assertRaises(KeyboardInterrupt):tx.apply(new,interrupt)
                 self.assertTrue(ConfigTransaction(root,config).recover())
-                service.restart()
+                restart()
                 self.assertTrue(observe(old))
                 self.assertEqual(config.read_bytes(),old)
                 def accept(path):
-                    service.restart()
+                    restart()
                     return observe(new)
                 self.assertEqual(tx.apply(new,accept)["phase"],"committed")
                 print("NATIVE_SYSTEMD_TRANSACTION_ROLLBACK=PASS")
+            except BaseException:
+                subprocess.run(["/usr/bin/systemctl","show",unit,"-p","Result","-p","ActiveState","-p","SubState"],timeout=15,check=False)
+                raise
             finally:
                 subprocess.run(["/usr/bin/systemctl","stop",unit],timeout=90,check=True)
