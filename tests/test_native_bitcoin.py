@@ -16,7 +16,10 @@ class NativeBitcoin(unittest.TestCase):
             args=["-datadir="+d,"-regtest","-conf="+str(conf)]
             proc=subprocess.Popen([os.environ["HB_BITCOIND"],*args,"-printtoconsole=0"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             def cli(*a):
-                return subprocess.check_output([os.environ["HB_BITCOIN_CLI"],*args,*a],text=True,timeout=30,stderr=subprocess.DEVNULL).strip()
+                result=subprocess.run([os.environ["HB_BITCOIN_CLI"],*args,*a],text=True,timeout=30,capture_output=True)
+                if result.returncode:
+                    raise subprocess.CalledProcessError(result.returncode, a[0], stderr=result.stderr.replace(password,"[redacted]")[-4000:])
+                return result.stdout.strip()
             try:
                 for _ in range(60):
                     if proc.poll() is not None:
@@ -32,7 +35,11 @@ class NativeBitcoin(unittest.TestCase):
                 address=cli("getnewaddress")
                 cli("generatetoaddress","101",address)
                 recipient=cli("getnewaddress")
-                txid=cli("sendtoaddress",recipient,"0.001")
+                self.assertGreaterEqual(float(cli("getbalance")),1)
+                try:
+                    txid=cli("-named","sendtoaddress","address="+recipient,"amount=0.001","fee_rate=2")
+                except subprocess.CalledProcessError as exc:
+                    raise RuntimeError("regtest sendtoaddress failed: "+exc.stderr) from None
                 rpc=BitcoinRPC("http://127.0.0.1:"+str(port), "hbtest",password)
                 genesis=rpc("getblockhash",0)
                 tx=rpc("getrawtransaction",txid,True)
