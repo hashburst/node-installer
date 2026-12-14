@@ -66,3 +66,36 @@ backends where supported; no credential disclosure. AI1 remains shadow-only
 until signed policy, verified configuration application and rollback acceptance.
 No automatic wallet changes or pool credential reuse. Legacy worker identity
 and accounting remain independent of backend and hardware changes.
+
+## Free-Basic and hbtOS source reconciliation
+
+Operator identifies Free-Basic as typically PC/notebook with XMRig-derived
+HashburstMiner, and TOW as typically hbtOS/Linux Lite; Raspberry Pi uses Raspbian.
+Repository README and tree inspection corroborate the following source leads:
+
+- https://github.com/hashburst/hbvirt (main tree 5de8460ddfda79cf3553a0cf6e0c0089d393425d):
+  Go Free Node launcher, documented amd64 Windows/Linux/macOS builds, miner
+  download and local web GUI on port 8080.
+- https://github.com/hashburst/HashburstMiner (master tree 6426d88b1882032e7fa61137290295c17d3973ed):
+  XMRig fork, JSON configuration and runtime API; documented CPU ARM/x86,
+  OpenCL and CUDA backends. Tree includes doc/api/1/config.json.
+- https://github.com/hashburst/hbtOS (main tree f78030327fdfb128e8320345bf988d967639f378):
+  Linux Lite 7.0 customization recipe, RainbowMiner under BIN/RainbowMiner,
+  configs directory, starter.sh and starter.service.
+
+Treat Free-Basic as an independent discovery layout, not a mandatory
+RainbowMiner tree or proven synonym of freeInstall/fbc. Recognize actual
+HashburstMiner/xmrig executable and JSON configuration, launcher and OS-specific
+autostart evidence. Keep historical family provenance separate from detected
+backend. Preserve Windows/macOS discovery scope without claiming Linux Full
+Node bootstrap compatibility on those platforms.
+
+For hbtOS inspect existing OS, service and paths read-only. Do not execute
+historical starter scripts, reinstall OS, remove desktop packages, reuse
+documented default passwords, expose API-key-derived hostnames or download
+unsigned payloads. Treat legacy identifiers as sensitive. Require explicit
+consent and verified binary provenance before starting any miner.
+Use native XMRig API telemetry through the same normalized AI1 adapter contract;
+do not infer API authorization or payout ownership from historical config.
+Review fork licensing, donation behavior and actual build compatibility before
+redistribution. README evidence is not native runtime acceptance.
