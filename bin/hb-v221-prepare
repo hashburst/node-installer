@@ -48,10 +48,11 @@ def prepare(cache, target, install_node_runtime=False):
         p=json.loads(policies[0].read_text())
         if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
         (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
-        if install_node_runtime:
-            from lib.v221_node_runtime import install_node
-            install_node(policies[0].parent.parent, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'))
+        node_relative=policies[0].parent.parent.relative_to(tree)
         os.rename(tree,target)
+    if install_node_runtime:
+        from lib.v221_node_runtime import install_node
+        install_node(target/node_relative, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'))
     print('V221_NODE_PACKAGE_INSTALL=PASS' if install_node_runtime else 'V221_INACTIVE_COMPONENT_PREPARATION=PASS')
 if __name__=='__main__':
     os.umask(0o077)

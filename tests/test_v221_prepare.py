@@ -74,6 +74,22 @@ class Tests(unittest.TestCase):
             with patch.object(m,'ROOT',root), patch.object(verifier,'PIN',pin):
                 m.prepare(cache,root/'target')
                 self.assertTrue((root/'target/PREPARED.json').is_file())
+                from lib import v221_node_runtime
+                def fail_after_prepare(source, runtime, state):
+                    self.assertTrue((root/'failed-install/PREPARED.json').is_file())
+                    self.assertEqual(source,root/'failed-install/node/HashBurst-Node-v0.2.1')
+                    self.assertTrue((source/'release/production-policy-v0.2.1.json').is_file())
+                    raise RuntimeError('simulated runtime failure')
+                with patch.object(v221_node_runtime,'install_node',side_effect=fail_after_prepare) as install:
+                    with self.assertRaisesRegex(RuntimeError,'simulated runtime failure'):
+                        m.prepare(cache,root/'failed-install',True)
+                    install.assert_called_once()
+                self.assertFalse(json.loads((root/'failed-install/PREPARED.json').read_text())['activation_authorized'])
+                with patch.object(m.os,'rename',side_effect=OSError('publish failed')), patch.object(v221_node_runtime,'install_node') as install:
+                    with self.assertRaisesRegex(OSError,'publish failed'):
+                        m.prepare(cache,root/'failed-publish',True)
+                    install.assert_not_called()
+                self.assertFalse((root/'failed-publish').exists())
                 (cache/'manifest.json').write_text('tampered')
                 with self.assertRaises(ValueError):
                     m.prepare(cache,root/'rejected')
