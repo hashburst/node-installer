@@ -13,13 +13,15 @@ class NativeBitcoin(unittest.TestCase):
             conf=Path(d)/"bitcoin.conf"
             conf.write_text("regtest=1\nserver=1\nlisten=0\nconnect=0\ndnsseed=0\ntxindex=1\nrpcuser=hbtest\nrpcpassword="+password+"\n[regtest]\nrpcport="+str(port)+"\nrpcbind=127.0.0.1\n")
             conf.chmod(0o600)
-            args=["-datadir="+d,"-regtest"]
-            proc=subprocess.Popen([os.environ["HB_BITCOIND"],*args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            args=["-datadir="+d,"-regtest","-conf="+str(conf)]
+            proc=subprocess.Popen([os.environ["HB_BITCOIND"],*args,"-printtoconsole=0"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
             def cli(*a):
                 return subprocess.check_output([os.environ["HB_BITCOIN_CLI"],*args,*a],text=True,timeout=30,stderr=subprocess.DEVNULL).strip()
             try:
                 for _ in range(60):
-                    if proc.poll() is not None: raise RuntimeError("regtest exited")
+                    if proc.poll() is not None:
+                        output=proc.communicate(timeout=5)[0].decode("utf-8",errors="replace")
+                        raise RuntimeError("regtest exited rc="+str(proc.returncode)+": "+output.replace(password,"[redacted]")[-4000:])
                     try:
                         info=json.loads(cli("getblockchaininfo"))
                         break
