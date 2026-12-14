@@ -111,3 +111,12 @@ jobs:
           python -m py_compile bin/hb-v221-stage bin/hb-v221-prepare
           python tests/test_v221_composition_reconciliation.py
           python -m unittest -v tests.test_v221_artifact_stage tests.test_v221_prepare tests.test_v221_node_runtime
+
+      - name: Official signed component consumption (inactive)
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          python bin/hb-v221-stage --cache "$d/cache" --fetch
+          python bin/hb-v221-prepare --cache "$d/cache" --target "$d/prepared"
+          python -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["activation_authorized"] is False; assert len(p["assets"]) == 4' "$d/prepared/PREPARED.json"
