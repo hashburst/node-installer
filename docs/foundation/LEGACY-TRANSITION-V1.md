@@ -41,3 +41,28 @@ Current implementation recognizes archive layouts and normalizes documented
 fields only. It does not stop services, uninstall, update packages, rotate keys,
 or activate production. The existing encrypted inactive transaction remains
 the installed-state baseline.
+
+## Hardware profiles and unified mining runtime
+
+Operator clarification: MCM is CPU-only, historically cpuminer-multi, and
+may run on ARM Raspberry Pi with Raspbian. TOW is a CPU/GPU workstation,
+typically NVIDIA, historically using RainbowMiner/bin including CPU miners.
+These are migration hints, not trusted hardware detection or version proof.
+Do not infer the runtime from the presence of RainbowMiner files in an archive.
+
+Use one target Full Node and one mining catalog/adapter interface. RainbowMiner
+is a candidate shared backend/catalog, not a mandatory executable on ARM.
+Detect OS, architecture, CPU features, GPU vendor/driver and resource limits.
+Require per-platform verified binaries and dependency compatibility; if no
+compatible backend exists, hold mining activation rather than install x86
+binaries on ARM. Support Raspberry Pi OS/Raspbian only after native acceptance.
+Do not assume historical binary licenses or integrity are suitable for release.
+
+AI1 consumes normalized per-worker/per-device telemetry (algorithm, pool,
+hashrate, accepted/rejected/stale shares, temperature, power where available,
+freshness and backend version). Keep missing measurements unknown, not zero.
+Use local scoped read-only API adapters for cpuminer and RainbowMiner/miner
+backends where supported; no credential disclosure. AI1 remains shadow-only
+until signed policy, verified configuration application and rollback acceptance.
+No automatic wallet changes or pool credential reuse. Legacy worker identity
+and accounting remain independent of backend and hardware changes.
