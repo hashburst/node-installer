@@ -11,7 +11,7 @@ class NativeBitcoin(unittest.TestCase):
                 s.bind(("127.0.0.1",0));port=s.getsockname()[1]
             password=secrets.token_hex(32)
             conf=Path(d)/"bitcoin.conf"
-            conf.write_text("regtest=1\nserver=1\nlisten=0\nconnect=0\ndnsseed=0\ntxindex=1\nrpcuser=hbtest\nrpcpassword="+password+"\n[regtest]\nrpcport="+str(port)+"\nrpcbind=127.0.0.1\n")
+            conf.write_text("regtest=1\nserver=1\ntxindex=1\nrpcuser=hbtest\nrpcpassword="+password+"\n[regtest]\nlisten=0\nconnect=0\ndnsseed=0\ndiscover=0\nrpcport="+str(port)+"\nrpcbind=127.0.0.1\n")
             conf.chmod(0o600)
             args=["-datadir="+d,"-regtest","-conf="+str(conf)]
             proc=subprocess.Popen([os.environ["HB_BITCOIND"],*args,"-printtoconsole=0"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
