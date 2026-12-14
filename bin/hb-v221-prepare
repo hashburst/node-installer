@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Prepare verified, inactive component trees; never execute archive code."""
-import argparse, hashlib, json, os, pathlib, shutil, tarfile, tempfile
+"""Prepare verified component trees; optional explicit Node-only runtime installation."""
+import argparse, hashlib, json, os, pathlib, shutil, tarfile, tempfile, sys
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 
 def unpack(archive, dest):
@@ -17,9 +17,9 @@ def unpack(archive, dest):
             if m.isdir(): out.mkdir(parents=True,exist_ok=True); continue
             out.parent.mkdir(parents=True,exist_ok=True)
             with t.extractfile(m) as src, out.open('xb') as f: shutil.copyfileobj(src,f)
-            out.chmod(0o600)
+            out.chmod(0o700 if m.mode & 0o111 else 0o600)
 
-def prepare(cache, target):
+def prepare(cache, target, install_node_runtime=False):
     cache=pathlib.Path(cache); target=pathlib.Path(target)
     if target.exists() or target.is_symlink(): raise ValueError('target already exists')
     lock=json.loads((ROOT/'distribution/v221-artifact-lock.json').read_text())
@@ -28,6 +28,12 @@ def prepare(cache, target):
         digest=a.get('sha256')
         if not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest):
             raise ValueError('release digest not pinned: '+a['asset'])
+    node = next(a for a in lock['assets'] if a['repository']=='hashburst/node')
+    if not node.get('source_commit'): raise ValueError('Node signed source commit not pinned')
+    sys.path.insert(0,str(ROOT))
+    from lib.v221_node_signature import verify
+    payload = verify(cache,node['source_commit'])
+    if payload['assets'][node['asset']] != node['sha256']: raise ValueError('Node signed digest mismatch')
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
         work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
         for a in lock['assets']:
@@ -40,10 +46,14 @@ def prepare(cache, target):
         policies=list((tree/'node').rglob('production-policy-v0.2.1.json'))
         if len(policies)!=1: raise ValueError('node policy missing or ambiguous')
         p=json.loads(policies[0].read_text())
-        if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True: raise ValueError('node policy mismatch')
+        if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
         (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
+        node_relative=policies[0].parent.parent.relative_to(tree)
         os.rename(tree,target)
-    print('V221_INACTIVE_COMPONENT_PREPARATION=PASS')
+    if install_node_runtime:
+        from lib.v221_node_runtime import install_node
+        install_node(target/node_relative, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'))
+    print('V221_NODE_PACKAGE_INSTALL=PASS' if install_node_runtime else 'V221_INACTIVE_COMPONENT_PREPARATION=PASS')
 if __name__=='__main__':
     os.umask(0o077)
-    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); a=p.parse_args(); prepare(a.cache,a.target)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime)

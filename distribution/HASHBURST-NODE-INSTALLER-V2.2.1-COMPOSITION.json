@@ -33,10 +33,11 @@
     "node": {
       "repository": "hashburst/node",
       "release": "v0.2.1",
-      "candidate_main_commit": "d3c0c14ae00baf82f1c7cd9848ce419722e9b0ca",
       "public_key_der_sha256": "6ab39d078a95644e8efc569c307a9c373723b871c771d9381440c79aa6b7e10d",
-      "state": "PENDING_SIGNED_RELEASE",
-      "action": "ADD_VERIFIED_RELEASE_CONSUMER"
+      "state": "SIGNED_RELEASE_BOUND",
+      "action": "ADD_VERIFIED_RELEASE_CONSUMER",
+      "source_commit": "4d04740714a29d58e3aaf78f5c3adb2c957bce11",
+      "archive_sha256": "6c93aa38a4b41ab03734a82d3d28f385853b0a526f8656adca9c9e4d107eec8b"
     },
     "ai1": {
       "repository": "hashburst/mining-accelerator",

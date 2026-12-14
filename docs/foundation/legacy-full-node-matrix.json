@@ -1,0 +1,76 @@
+{
+  "schema": "hashburst-legacy-migration-matrix-v1",
+  "source": {
+    "repository": "HashBurstPlatform/hashburst-ecosystem",
+    "commit": "b010927a9e41db9baf06f1c3fddac009fe702b8a"
+  },
+  "activation_authorized": false,
+  "families": [
+    "fbc",
+    "mcm",
+    "mcmsummus",
+    "smcm",
+    "tow",
+    "tow2",
+    "freeInstall"
+  ],
+  "candidate_roots": [
+    "/usr/local/bin/hb",
+    "/usr/local/bin/hashburst"
+  ],
+  "preserve": [
+    "configs/this_machine.json",
+    "configs/common_data.json",
+    "configs/load_balancer.json",
+    "configs/routines.json",
+    "RainbowMiner/setup.json",
+    "RainbowMiner/Config"
+  ],
+  "routes": [
+    {
+      "mode": "clean-install",
+      "requires": [
+        "no-legacy-state",
+        "supported-platform",
+        "signed-package"
+      ]
+    },
+    {
+      "mode": "legacy-upgrade",
+      "requires": [
+        "verified-family-version",
+        "backup-restore",
+        "baseline-mining",
+        "signed-package",
+        "rollback"
+      ]
+    },
+    {
+      "mode": "federation",
+      "requires": [
+        "verified-ownership",
+        "approved-terms",
+        "encrypted-keystore-restore",
+        "resource-consent"
+      ]
+    },
+    {
+      "mode": "rotation",
+      "requires": [
+        "verified-ownership",
+        "stable-worker-mapping",
+        "new-credential-ack",
+        "old-alias-accounting",
+        "revocation"
+      ]
+    }
+  ],
+  "default": "hold",
+  "prohibited": [
+    "legacy-root-updater",
+    "delete-existing-config",
+    "automatic-wallet-change",
+    "automatic-production-apply"
+  ],
+  "evidence_status": "source-partial; live inventory and archive inspection pending"
+}

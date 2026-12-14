@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import hashlib, importlib.machinery, importlib.util, json, pathlib, tempfile, unittest
 R=pathlib.Path(__file__).resolve().parents[1]
 loader=importlib.machinery.SourceFileLoader('stage',str(R/'bin/hb-v221-stage'))
@@ -12,6 +13,18 @@ class StageTests(unittest.TestCase):
         d=json.loads(m.LOCK.read_text()); self.assertFalse(d['activation_authorized']); self.assertEqual(len(d['assets']),4)
     def test_missing(self):
         with tempfile.TemporaryDirectory() as d:
-            with self.assertRaisesRegex(ValueError,'release digest not pinned'): m.stage(d)
+            with self.assertRaisesRegex(FileNotFoundError,'HashBurst-Node-v0.2.1.tar.gz'): m.stage(d)
             self.assertEqual(list(pathlib.Path(d).iterdir()),[])
+    def test_unpinned(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d)
+            lock=json.loads(m.LOCK.read_text())
+            lock['assets'][0]['sha256']=None
+            fixture=root/'lock.json'
+            fixture.write_text(json.dumps(lock))
+            cache=root/'cache'
+            with patch.object(m,'LOCK',fixture):
+                with self.assertRaisesRegex(ValueError,'release digest not pinned'):
+                    m.stage(cache)
+            self.assertEqual(list(cache.iterdir()),[])
 if __name__=='__main__': unittest.main()
