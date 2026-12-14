@@ -1,4 +1,6 @@
 import tempfile,unittest
+from cryptography.exceptions import InvalidTag
+PASSWORD='fixture-only-password'
 from pathlib import Path
 from lib.legacy_adapter import FILES,FAMILIES
 from lib.legacy_transaction import migrate,restore_inactive,inventory
@@ -15,19 +17,24 @@ class LegacyTransactionTest(unittest.TestCase):
                     p.parent.mkdir(parents=True,exist_ok=True)
                     p.write_bytes(b'{"wallet":"fixture","apikey":"fixture","WorkerName":"fixture"}')
                 old=inventory(source)
-                with self.assertRaises(RuntimeError): migrate(source,work,family,"fixture",lambda p:False)
+                with self.assertRaises(RuntimeError): migrate(source,work,family,"fixture",lambda p:False,password=PASSWORD)
                 self.assertEqual(inventory(source),old)
                 self.assertFalse(list(work.glob("generation-*")))
                 def interrupt(p): raise KeyboardInterrupt
-                with self.assertRaises(KeyboardInterrupt): migrate(source,work,family,"fixture",interrupt)
+                with self.assertRaises(KeyboardInterrupt): migrate(source,work,family,"fixture",interrupt,password=PASSWORD)
                 self.assertFalse(list(work.glob("pending-*")))
-                g=migrate(source,work,family,"fixture",lambda p:inventory(p)==old)
-                restore_inactive(g,work/"restored")
+                g=migrate(source,work,family,"fixture",lambda p:inventory(p)==old,password=PASSWORD)
+                restore_inactive(g,work/"restored",password=PASSWORD)
                 self.assertEqual(inventory(work/"restored"),old)
                 self.assertEqual(inventory(source),old)
-                (g/"backup"/FILES[0]).write_bytes(b"tampered")
-                with self.assertRaises(ValueError): restore_inactive(g,work/"bad")
+                self.assertFalse((g/"backup").exists())
+                with self.assertRaises(InvalidTag): restore_inactive(g,work/"wrong",password="wrong-password-123")
+                self.assertFalse((work/"wrong").exists())
+                backup=g/"backup.hbenc"
+                raw=backup.read_bytes()
+                backup.write_bytes(raw[:-1]+bytes([raw[-1]^1]))
+                with self.assertRaises(InvalidTag): restore_inactive(g,work/"bad",password=PASSWORD)
                 self.assertFalse((work/"bad").exists())
                 (source/FILES[0]).unlink()
                 (source/FILES[0]).symlink_to("/etc/passwd")
-                with self.assertRaises(ValueError): migrate(source,work,family,"fixture",lambda p:True)
+                with self.assertRaises(ValueError): migrate(source,work,family,"fixture",lambda p:True,password=PASSWORD)

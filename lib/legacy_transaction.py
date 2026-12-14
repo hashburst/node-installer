@@ -1,11 +1,13 @@
 """Inactive legacy configuration migration. Source must be quiesced by operator.
 Never executes legacy code, replaces live configuration, or activates services.
-Private staging contains credentials; retain only on protected storage.
+Inactive candidate contains credentials; backup is authenticated and encrypted.
 """
 import os, stat, json, hashlib, tempfile, shutil, fcntl
 from pathlib import Path
 from lib.legacy_adapter import FILES, FAMILIES
 from lib.config_transaction import atomic
+from lib.hik import derive,enc,dec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 def sync_dir(p):
     fd=os.open(p,os.O_DIRECTORY)
@@ -53,7 +55,34 @@ def write_snapshot(root, files):
         if p.is_dir(): sync_dir(p)
     sync_dir(root)
 
-def migrate(source, workspace, family, version, verify):
+BACKUP_FORMAT=b"hashburst-legacy-backup-v1"
+def seal_backup(files,receipt,password):
+    salt,nonce=os.urandom(16),os.urandom(12)
+    raw=json.dumps({"receipt":receipt,"files":{k:enc(v) for k,v in files.items()}},sort_keys=True).encode()
+    return BACKUP_FORMAT+b"\n"+salt+nonce+AESGCM(derive(password,salt)).encrypt(nonce,raw,BACKUP_FORMAT)
+
+def open_backup(path,password):
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,"rb") as f:
+        s=os.fstat(f.fileno())
+        if not stat.S_ISREG(s.st_mode) or s.st_mode & 0o077 or s.st_uid!=os.geteuid() or s.st_size>192*1024*1024:
+            raise ValueError("unsafe encrypted backup")
+        raw=f.read(192*1024*1024+1)
+    prefix=BACKUP_FORMAT+b"\n"
+    if not raw.startswith(prefix) or len(raw)<len(prefix)+44: raise ValueError("invalid backup format")
+    raw=raw[len(prefix):]
+    data=json.loads(AESGCM(derive(password,raw[:16])).decrypt(raw[16:28],raw[28:],BACKUP_FORMAT))
+    files={k:dec(v) for k,v in data["files"].items()}
+    for name in files:
+        p=Path(name)
+        if p.is_absolute() or ".." in p.parts or str(p)!=name or not any(name==x or name.startswith(x+"/") for x in FILES):
+            raise ValueError("unsafe backup path")
+    receipt=data["receipt"]
+    if receipt.get("schema")!="hashburst-inactive-legacy-migration-v1" or receipt.get("activation_authorized") is not False or hashes(files)!=receipt["files"]:
+        raise ValueError("backup integrity")
+    return files,receipt
+
+def migrate(source, workspace, family, version, verify, *, password):
     """Prepare a private inactive generation; verify callback must not activate it.
     Family/version are operator labels, not authenticated historical provenance.
     Failed/interrupted preparations never replace the source or active generation.
@@ -69,12 +98,13 @@ def migrate(source, workspace, family, version, verify):
         expected=hashes(files)
         stage=Path(tempfile.mkdtemp(prefix="pending-",dir=workspace))
         try:
-            write_snapshot(stage/"backup",files)
+            receipt=dict(schema="hashburst-inactive-legacy-migration-v1",family=family,version=version,files=expected,activation_authorized=False,verified_family_version=False)
+            atomic(stage/"backup.hbenc",seal_backup(files,receipt,password))
+            restored,authenticated=open_backup(stage/"backup.hbenc",password)
+            if hashes(restored)!=expected or authenticated!=receipt: raise ValueError("backup mismatch")
             write_snapshot(stage/"candidate",files)
-            if hashes(inventory(stage/"backup"))!=expected: raise ValueError("backup mismatch")
             if verify(stage/"candidate") is not True: raise RuntimeError("candidate rejected")
             if hashes(inventory(stage/"candidate"))!=expected or hashes(inventory(source))!=expected: raise ValueError("configuration changed")
-            receipt=dict(schema="hashburst-inactive-legacy-migration-v1",family=family,version=version,files=expected,activation_authorized=False,verified_family_version=False)
             atomic(stage/"receipt.json",json.dumps(receipt,sort_keys=True).encode())
             final=workspace/("generation-"+stage.name.removeprefix("pending-"))
             if final.exists(): raise FileExistsError(final)
@@ -86,13 +116,12 @@ def migrate(source, workspace, family, version, verify):
             sync_dir(workspace)
             raise
 
-def restore_inactive(generation, destination):
-    generation=Path(generation); destination=Path(destination)
-    if generation.is_symlink() or destination.exists() or destination.is_symlink(): raise ValueError("unsafe restore")
-    if destination.parent.stat().st_mode & 0o077: raise ValueError("private destination required")
-    receipt=json.loads((generation/"receipt.json").read_text())
-    files=inventory(generation/"backup")
-    if receipt.get("schema")!="hashburst-inactive-legacy-migration-v1" or hashes(files)!=receipt["files"]: raise ValueError("backup integrity")
+def restore_inactive(generation, destination, *, password):
+    generation=Path(generation).absolute(); destination=Path(destination).absolute()
+    if generation.resolve()!=generation or destination.resolve()!=destination or destination.exists(): raise ValueError("unsafe restore")
+    for p in (generation,destination.parent):
+        if not p.is_dir() or p.stat().st_mode & 0o077 or p.stat().st_uid!=os.geteuid(): raise ValueError("private directory required")
+    files,receipt=open_backup(generation/"backup.hbenc",password)
     stage=Path(tempfile.mkdtemp(prefix="restore-",dir=destination.parent))
     try:
         write_snapshot(stage/"data",files)
