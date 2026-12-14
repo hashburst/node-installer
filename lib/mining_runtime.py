@@ -3,9 +3,14 @@ import hashlib
 from lib.foundation_enrollment import message
 from lib.ai1_adapter import candidate
 from lib.rainbowminer_adapter import render_setup
-from lib.mining_provisioner import apply
+from lib.mining_provisioner import apply, recover
 
 def provision(root, target, intent, signature, trusted_public, *, policy, report, service, observe, now=None):
+    def restart():
+        if service.restart() is not True:
+            raise RuntimeError("service restart not verified")
+    if recover(root,target,restart):
+        raise RuntimeError("interrupted configuration reconciled; fresh authorization required")
     # The signed credential reference commits to the local credential identifier,
     # worker mapping and exact advisory report, without exposing credentials.
     recommendation = candidate(report, worker_digest=policy["worker_digest"], now=now)
@@ -22,8 +27,5 @@ def provision(root, target, intent, signature, trusted_public, *, policy, report
     def render(old, signed):
         return render_setup(old, signed, worker_alias=policy["alias"],
                             credential_ref=binding, algorithms=policy["algorithms"])
-    def restart():
-        if service.restart() is not True:
-            raise RuntimeError("service restart not verified")
     return apply(root,target,intent,signature,trusted_public,policy["worker"],
                  render,restart,observe,now)

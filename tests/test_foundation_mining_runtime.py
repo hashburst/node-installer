@@ -37,3 +37,29 @@ class RuntimeTest(unittest.TestCase):
             intent["sequence"]=2
             self.assertEqual(run(True)["phase"],"committed")
             self.assertEqual(json.loads(p.read_text())["Wallet"],"keep")
+
+    def test_recovery_precedes_expired_report_and_service_preflight(self):
+        from lib.config_transaction import ConfigTransaction,atomic
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); p=root/"setup.json"
+            atomic(p,b'{"old":true}')
+            tx=ConfigTransaction(root,p)
+            def interrupted(path): raise KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                tx.apply(b'{"new":true}',interrupted)
+            class Service:
+                def verify(self): raise AssertionError("preflight must not run")
+                def restart(self):
+                    self.calls+=1
+                    if self.calls==1: raise RuntimeError("restart failed")
+                    return True
+                calls=0
+            service=Service()
+            def run():
+                return provision(root,p,{},b"",b"",policy={},report={},service=service,observe=lambda:{})
+            with self.assertRaisesRegex(RuntimeError,"restart failed"): run()
+            self.assertEqual(p.read_bytes(),b'{"old":true}')
+            self.assertTrue((root/".hb-intents/runtime-pending").exists())
+            with self.assertRaisesRegex(RuntimeError,"fresh authorization"): run()
+            self.assertFalse((root/".hb-intents/runtime-pending").exists())
+            self.assertEqual(service.calls,2)
