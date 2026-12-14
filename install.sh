@@ -13,6 +13,15 @@ if [ "${1:-}" = --stage-v221 ]; then
   exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-stage" "$@"
 fi
 
+# The historical live installer remains a compatibility path, not v2.2.1.
+if [ "${1:-}" = --version ]; then
+  echo "HashBurst Node Installer v2.2.1 (inactive composition; legacy live path v2.1.6)"
+  exit 0
+fi
+if [ "${1:-}" = --bootstrap-v221 ]; then
+  shift
+  exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-bootstrap" "$@"
+fi
 VERSION="2.1.6"
 ROLE="storage"                    # storage | full | blockchain | edge
 STORAGE_ROLE=""                  # primary | secondary | edge
