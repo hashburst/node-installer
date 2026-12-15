@@ -4,7 +4,7 @@ The local operator supplies a trusted renderer and runtime acknowledgement adapt
 import json,time,os,fcntl
 from contextlib import contextmanager
 from pathlib import Path
-from lib.config_transaction import ConfigTransaction,atomic
+from lib.config_transaction import ConfigTransaction,atomic,digest
 from lib.mining_config import stage
 
 @contextmanager
@@ -53,7 +53,8 @@ def apply(root,target,intent,signature,trusted_public,worker,render,reload,obser
         if recover_locked(tx,pending,reload):
             raise RuntimeError("interrupted configuration reconciled; fresh authorization required")
         stage(staging,intent,signature,trusted_public,worker,now)
-        old=json.loads(tx.read(tx.target))
+        old_bytes=tx.read(tx.target)
+        old=json.loads(old_bytes)
         new=render(old,intent)
         if not isinstance(new,dict): raise ValueError("renderer must return object")
         def verify(path):
@@ -66,7 +67,7 @@ def apply(root,target,intent,signature,trusted_public,worker,render,reload,obser
                     and now<=result["sampled"]<=int(time.time())+30)
         atomic(pending,b"pending")
         try:
-            result=tx.apply(json.dumps(new,sort_keys=True).encode(),verify)
+            result=tx.apply(json.dumps(new,sort_keys=True).encode(),verify,expected_before=digest(old_bytes))
         except Exception:
             reload()
             clear_pending(pending)

@@ -62,11 +62,13 @@ class ConfigTransaction:
         return True
     def recover(self):
         with self.lock(): return self.recover_locked()
-    def apply(self,new,verify):
+    def apply(self,new,verify,*,expected_before=None):
         if not isinstance(new,bytes) or len(new)>1048576: raise ValueError("invalid configuration")
         with self.lock():
             self.recover_locked()
             old=self.read(self.target)
+            if expected_before is not None and digest(old)!=expected_before:
+                raise ValueError("configuration changed before transaction")
             atomic(self.backup,old)
             state=dict(target=self.target.name,before=digest(old),after=digest(new),phase="prepared")
             self.save(state)

@@ -1,0 +1,52 @@
+name: HM1 native signed provisioning (isolated)
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  boundaries:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography
+      - name: Fixture boundaries and existing provisioning regression
+        run: |
+          python -m unittest -v tests.test_foundation_hm1_adapter tests.test_foundation_mining_runtime tests.test_foundation_mining_provisioner tests.test_foundation_mining_config tests.test_foundation_config_transaction
+  hm1-real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography
+      - uses: actions/checkout@v4
+        with:
+          repository: hashburst/HashburstMiner
+          ref: 7a2f0b30b80aa301b2e40d214e11fc90926d57be
+          path: hm1-source
+          persist-credentials: false
+      - name: Verify accepted source and build
+        run: |
+          set -euo pipefail
+          test "$(git -C hm1-source rev-parse HEAD)" = 7a2f0b30b80aa301b2e40d214e11fc90926d57be
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libuv1-dev libssl-dev libhwloc-dev
+          cmake -S hm1-source -B "$RUNNER_TEMP/hb-native" -DCMAKE_BUILD_TYPE=Release -DWITH_CUDA=OFF -DWITH_OPENCL=OFF -DWITH_MSR=OFF -DWITH_EMBEDDED_CONFIG=OFF
+          cmake --build "$RUNNER_TEMP/hb-native" --parallel 2
+          file "$RUNNER_TEMP/hb-native/HashburstMiner"
+          sha256sum "$RUNNER_TEMP/hb-native/HashburstMiner"
+          "$RUNNER_TEMP/hb-native/HashburstMiner" --version
+      - name: Real HM1 signed reload and rollback (loopback only)
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 110s "$1" -m tests.hm1_real_runtime_acceptance "$2"' _ "$(command -v python)" "$RUNNER_TEMP/hb-native/HashburstMiner"
