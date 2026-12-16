@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Verify the official TEP bundle, then optionally probe its isolated peer."""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.v221_tep_runtime import verify_release, isolated_probe
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--cache", type=Path, required=True)
+parser.add_argument("--isolated-probe", action="store_true")
+args = parser.parse_args()
+try:
+    files = verify_release(args.cache)
+    print("TEP_BUNDLE_MANIFEST_PROVENANCE_SBOM=PASS")
+    print("TEP_VERIFIED_FILE_COUNT=" + str(len(files)))
+    if args.isolated_probe:
+        isolated_probe(args.cache)
+        print("R2B2_TEP_OFFICIAL_TESTNET_PEER_CHALLENGE_RESTART=PASS")
+        print("TEP_PRODUCTION_FEDERATION_AND_ENROLLMENT=NOT_TESTED")
+except Exception:
+    print("HOLD: TEP artifact or isolated runtime verification failed", file=sys.stderr)
+    sys.exit(1)

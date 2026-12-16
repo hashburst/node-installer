@@ -37,6 +37,9 @@ def prepare(cache, target, install_node_runtime=False):
     if any(a['repository']=='hashburst/mining-accelerator' for a in lock['assets']):
         from lib.v221_ai1_release import verify_release
         verify_release(cache)
+    if any(a['repository']=='hashburst/tep' for a in lock['assets']):
+        from lib.v221_tep_runtime import verify_release as verify_tep
+        verify_tep(cache)
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
         work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
         for a in lock['assets']:
