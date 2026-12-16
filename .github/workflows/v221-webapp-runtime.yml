@@ -1,0 +1,37 @@
+name: v2.2.1 WebApp official isolated runtime
+on:
+  push:
+    paths:
+      - 'lib/v221_webapp_runtime.py'
+      - 'bin/hb-v221-webapp-preview'
+      - 'tests/test_v221_webapp_runtime.py'
+      - 'tests/v221_real_webapp_acceptance.py'
+      - 'distribution/**'
+      - '.github/workflows/v221-webapp-runtime.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  webapp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Static archive and HTTP negative boundaries
+        run: python -m unittest -v tests.test_v221_webapp_runtime
+      - name: Acquire locked official components and browser test driver
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.56.0
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/webapp-cache" --fetch
+          python bin/hb-v221-webapp-preview --cache "$RUNNER_TEMP/webapp-cache" --verify-only
+          google-chrome --version
+      - name: Official browser runtime and preserved public v220 reference
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -ec 'ip link set lo up; exec runuser -u "$1" -- "$2" -m tests.v221_real_webapp_acceptance "$3"' _ "$(id -un)" "$(command -v python)" "$RUNNER_TEMP/webapp-cache"
