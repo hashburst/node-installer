@@ -154,11 +154,16 @@ def collect(config):
              and _nonnegative(results.get("shares_good"))
              and _nonnegative(results.get("shares_total"))
              and results["shares_total"] >= results["shares_good"], "invalid HM1 native counters")
-    healthy = (remote.get("pool") == active and remote.get("algo") == routes[active]["algo"]
-               and _nonnegative(remote.get("uptime_ms")) and remote["uptime_ms"] > 0
-               and _nonnegative(remote.get("diff")) and remote["diff"] > 0)
+    checks = {
+        "endpoint": remote.get("pool") == active,
+        "algorithm": remote.get("algo") == routes[active]["algo"],
+        "connection_uptime": _nonnegative(remote.get("uptime_ms")) and remote["uptime_ms"] > 0,
+        "job_difficulty": _nonnegative(remote.get("diff")) and remote["diff"] > 0,
+    }
+    healthy = all(checks.values())
     return {"quality": "native-api", "alias": summary["worker_id"], "endpoint": active,
             "algorithm": routes[active]["algo"], "healthy": healthy,
+            "health_checks": checks,
             "uptime": summary["uptime"], "accepted": results["shares_good"],
             "rejected": results["shares_total"] - results["shares_good"],
             "sampled": int(time.time()), "activation_authorized": False}
@@ -219,12 +224,18 @@ class NativeRuntime:
         config = read_config(root, target)
         deadline = time.monotonic() + self.timeout
         stable_since = None
+        last_reason = "no native observation"
         while time.monotonic() < deadline:
             self._same_process()
             try:
                 observation = self.sample(config)
-            except ValueError:
+            except ValueError as exc:
                 observation = None
+                # Keep only known static categories in diagnostics.
+                known = {"HM1 authenticated summary unavailable", "HM1 summary too large",
+                         "HM1 native summary unavailable", "HM1 identity or donation mismatch",
+                         "invalid HM1 native counters", "duplicate HM1 configuration field"}
+                last_reason = str(exc) if str(exc) in known else "native observation rejected"
             if observation and observation["healthy"]:
                 if stable_since is None:
                     stable_since = time.monotonic()
@@ -234,5 +245,7 @@ class NativeRuntime:
                     return observation
             else:
                 stable_since = None
+                if observation:
+                    last_reason = ",".join(key for key, passed in observation["health_checks"].items() if not passed)
             time.sleep(0.25)
-        raise RuntimeError("HM1 native route acknowledgement timed out")
+        raise RuntimeError("HM1 native route acknowledgement timed out: " + last_reason)

@@ -6,6 +6,7 @@ No HTTP responses are simulated; all summary evidence comes from HM1 itself.
 import contextlib
 import json
 import os
+import re
 import secrets
 import signal
 import socket
@@ -70,6 +71,23 @@ def pool(*, respond):
             thread.join(3)
 
 
+def diagnostics(root, peers, proc):
+    # Report only fixed categories/counters from this isolated run, never the
+    # raw native API body, miner log, access token or credentials.
+    log = (root/"miner.log").read_text(errors="replace")[-65536:]
+    log = re.sub(r"\x1b\[[0-9;]*m", "", log)
+    categories = ("incompatible/disabled algorithm", "unsupported algorithm",
+                  "JSON decode failed", "new job", "use pool", "connect error",
+                  "read error", "HTTP API", "configuration saved", "configuration file")
+    print("HM1_NATIVE_DIAGNOSTICS=" + json.dumps({
+        "process_running": proc.poll() is None,
+        "login_seen": [peer[1].is_set() for peer in peers],
+        "fixture_boundary_violation": [peer[2].is_set() for peer in peers],
+        "login_error_codes": re.findall(r"login error code: (-?\d+)", log),
+        "miner_log_categories": [category for category in categories if category in log],
+    }, sort_keys=True), flush=True)
+
+
 def main(binary):
     # Fail closed even if invoked outside the intended CI isolation wrapper.
     assert socket.if_nameindex() == [(1, "lo")], "loopback-only network namespace required"
@@ -82,7 +100,7 @@ def main(binary):
             port = probe.getsockname()[1]
         token = secrets.token_hex(24)
         config, policy, report = fixture(port, token, urls=(first[0], second[0], dead[0]))
-        config["cpu"]["cn"] = [0]
+        config["cpu"]["cn"] = [[1, -1]]
         policy["profiles"]["bad"] = dict(pool="Zpool", algorithm="cn/0", endpoint=dead[0])
         target = root/"hm1.json"
         atomic(target, message(config))
@@ -138,6 +156,9 @@ def main(binary):
                 assert all(not peer[2].is_set() for peer in (first,second,dead))
                 print("HM1_LOCAL_NATIVE_SIGNED_RELOAD_ROLLBACK=PASS")
                 print("HM1_PRODUCTIVE_MINING=NOT_AUTHORIZED_NOT_TESTED")
+            except Exception:
+                diagnostics(root, (first,second,dead), proc)
+                raise
             finally:
                 if proc.poll() is None:
                     os.killpg(proc.pid, signal.SIGTERM)
