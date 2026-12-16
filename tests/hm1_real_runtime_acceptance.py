@@ -30,6 +30,7 @@ from tests.test_foundation_hm1_adapter import fixture, signed
 def pool(*, respond):
     logins = threading.Event()
     violation = threading.Event()
+    response_sent = threading.Event()
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
@@ -39,19 +40,25 @@ def pool(*, respond):
                 params = request.get("params", {})
                 if (request.get("method") != "login" or
                         params.get("login") != "fixture-local-only" or
-                        params.get("pass") != "fixture-placeholder"):
+                        params.get("pass") != "fixture-placeholder" or
+                        params.get("rigid") != "hm1-fixture" or
+                        "rx/0" not in params.get("algo", [])):
                     violation.set()
                     return
                 logins.set()
                 if respond:
-                    # Synthetic CryptoNight job; maximal difficulty, unrelated
-                    # to any chain or real pool. Never acknowledge submissions.
-                    job = dict(job_id="isolated-job", blob="01" + "00"*75,
-                               target="0100000000000000", algo="cn/0", height=1)
-                    result = dict(id="fixture-session", status="OK", job=job)
+                    # Synthetic RandomX job with a deterministic non-chain seed.
+                    # Never acknowledge or forward submissions. The algorithm is
+                    # the same one as the accepted upstream HM1 startup test.
+                    job = dict(job_id="isolated-job", blob="0c" + "00"*75,
+                               target="0100000000000000", algo="rx/0", height=1,
+                               seed_hash="01"*32)
+                    result = dict(id="fixture-session", status="OK", job=job,
+                                  extensions=["algo"])
                     self.wfile.write(message({"id": request["id"], "jsonrpc": "2.0",
                                               "error": None, "result": result}) + b"\n")
                     self.wfile.flush()
+                    response_sent.set()
                 while self.rfile.readline(65536):
                     # No valid share or other payment is ever accepted.
                     pass
@@ -65,7 +72,7 @@ def pool(*, respond):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            yield ("127.0.0.1:" + str(server.server_address[1]), logins, violation)
+            yield ("127.0.0.1:" + str(server.server_address[1]), logins, violation, response_sent)
         finally:
             server.shutdown()
             thread.join(3)
@@ -74,7 +81,8 @@ def pool(*, respond):
 def diagnostics(root, peers, proc):
     # Report only fixed categories/counters from this isolated run, never the
     # raw native API body, miner log, access token or credentials.
-    log = (root/"miner.log").read_text(errors="replace")[-65536:]
+    log_path = root/"native-private.log"
+    log = log_path.read_text(errors="replace")[-65536:] if log_path.exists() else ""
     log = re.sub(r"\x1b\[[0-9;]*m", "", log)
     categories = ("incompatible/disabled algorithm", "unsupported algorithm",
                   "JSON decode failed", "new job", "use pool", "connect error",
@@ -82,6 +90,7 @@ def diagnostics(root, peers, proc):
     print("HM1_NATIVE_DIAGNOSTICS=" + json.dumps({
         "process_running": proc.poll() is None,
         "login_seen": [peer[1].is_set() for peer in peers],
+        "synthetic_response_sent": [peer[3].is_set() for peer in peers],
         "fixture_boundary_violation": [peer[2].is_set() for peer in peers],
         "login_error_codes": re.findall(r"login error code: (-?\d+)", log),
         "miner_log_categories": [category for category in categories if category in log],
@@ -99,9 +108,12 @@ def main(binary):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         token = secrets.token_hex(24)
-        config, policy, report = fixture(port, token, urls=(first[0], second[0], dead[0]))
-        config["cpu"]["cn"] = [[1, -1]]
-        policy["profiles"]["bad"] = dict(pool="Zpool", algorithm="cn/0", endpoint=dead[0])
+        config, policy, report = fixture(port, token, urls=(first[0], second[0], dead[0]), algorithm="rx/0")
+        config["cpu"]["rx"] = [-1]
+        config["randomx"]["mode"] = "light"
+        config["log-file"] = str(root/"native-private.log")
+        config["colors"] = False
+        policy["profiles"]["bad"] = dict(pool="Zpool", algorithm="rx/0", endpoint=dead[0])
         target = root/"hm1.json"
         atomic(target, message(config))
         key = Ed25519PrivateKey.generate()
