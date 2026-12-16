@@ -4,6 +4,10 @@ on:
     paths:
       - 'lib/v221_webapp_runtime.py'
       - 'bin/hb-v221-webapp-preview'
+      - 'bin/hb-v221-stage'
+      - 'lib/v221_node_signature.py'
+      - 'lib/v221_ai1_release.py'
+      - 'lib/v221_legacy_contract.py'
       - 'tests/test_v221_webapp_runtime.py'
       - 'tests/v221_real_webapp_acceptance.py'
       - 'distribution/**'
@@ -27,7 +31,7 @@ jobs:
       - name: Acquire locked official components and browser test driver
         run: |
           set -euo pipefail
-          python -m pip install playwright==1.56.0
+          python -m pip install playwright==1.56.0 cryptography==51.0.1
           python bin/hb-v221-stage --cache "$RUNNER_TEMP/webapp-cache" --fetch
           python bin/hb-v221-webapp-preview --cache "$RUNNER_TEMP/webapp-cache" --verify-only
           google-chrome --version
