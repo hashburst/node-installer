@@ -10,9 +10,14 @@ def unique_object(pairs):
         result[key] = value
     return result
 
-def validate_snapshot(path):
-    with Path(path).open(encoding="utf-8") as stream:
-        rows = json.load(stream, object_pairs_hook=unique_object)
+def parse_snapshot(raw):
+    """Return private records plus aggregate validation; never log raw records."""
+    def invalid_constant(_):
+        raise ValueError("invalid legacy JSON number")
+    try:
+        rows = json.loads(raw, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    except (UnicodeError, json.JSONDecodeError):
+        raise ValueError("invalid legacy JSON") from None
     if not isinstance(rows, list):
         raise ValueError("expected legacy list")
     signatures, keys = set(), set()
@@ -37,5 +42,8 @@ def validate_snapshot(path):
         counts["duplicate_apikey"] += int(bool(key) and key in keys)
         signatures.add(signature)
         keys.add(key)
-    return {"schema": "hashburst-legacy-snapshot-validation-v1", **counts,
-            "activation_authorized": False, "ownership_verified": False}
+    return rows, {"schema": "hashburst-legacy-snapshot-validation-v1", **counts,
+                  "activation_authorized": False, "ownership_verified": False}
+
+def validate_snapshot(path):
+    return parse_snapshot(Path(path).read_bytes())[1]

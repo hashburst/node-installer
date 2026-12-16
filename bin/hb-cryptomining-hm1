@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Explicit local CryptoMining HM1 plan/apply; private file inputs only."""
+import argparse
+import hashlib
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from lib import cryptomining_hm1 as bridge, v221_ai1_release as ai1
+from lib.hm1_adapter import NativeRuntime, linux_process_identity
+from lib.foundation_enrollment import message
+from lib.mining_provisioner import recover
+
+
+def private_json(path):
+    return ai1.load_json(ai1.read_file(path, private=True))
+
+
+def write_new(path, data):
+    path = Path(path).absolute()
+    parent = path.parent
+    ai1.require(parent.resolve(strict=True) == parent and parent.stat().st_uid == os.geteuid()
+                and not parent.stat().st_mode & 0o077, "private output directory required")
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(message(data))
+        stream.flush()
+        os.fsync(stream.fileno())
+    fd = os.open(parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--trust", required=True, type=Path, help="private operator trust file")
+    parser.add_argument("--registration", type=Path, help="private registration credentials")
+    parser.add_argument("--snapshot", type=Path, help="private legacy download-list snapshot")
+    parser.add_argument("--binding", type=Path, help="issuer-signed worker binding envelope")
+    sub = parser.add_subparsers(dest="command", required=True)
+    plan = sub.add_parser("plan")
+    for option in ("cache", "history", "policy", "market", "out"):
+        plan.add_argument("--" + option, required=True, type=Path)
+    apply = sub.add_parser("apply")
+    for option in ("plan", "intent", "binary"):
+        apply.add_argument("--" + option, required=True, type=Path)
+    apply.add_argument("--pid", required=True, type=int)
+    recovery = sub.add_parser("recover")
+    recovery.add_argument("--pid", required=True, type=int)
+    recovery.add_argument("--binary", required=True, type=Path)
+    args = parser.parse_args()
+    trust = private_json(args.trust)
+    root, target = args.root.absolute(), args.config.absolute()
+    def native_runtime():
+        # Bind the actual executable to an independently trusted digest, not
+        # merely to a pathname or a caller-provided version string.
+        binary = args.binary.resolve(strict=True)
+        initial = linux_process_identity(args.pid, binary, target)
+        with open(Path("/proc") / str(args.pid) / "exe", "rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        ai1.require(actual == trust["hm1_binary_sha256"] and
+                    linux_process_identity(args.pid, binary, target) == initial,
+                    "trusted HM1 executable digest mismatch")
+        def process_identity():
+            current = linux_process_identity(args.pid, binary, target)
+            if current != initial:
+                raise RuntimeError("HM1 process changed")
+            return current
+        return NativeRuntime(process_identity)
+
+    if args.command == "recover":
+        runtime = native_runtime()
+        runtime.bind()
+        found = recover(root,target,lambda: runtime.acknowledge(root,target))
+        print("HM1_PENDING_RECOVERY_ACKNOWLEDGED" if found else "HM1_NO_PENDING_RECOVERY")
+        return
+
+    if args.command == "apply":
+        # Recovery is independent of fresh registration, binding, report and
+        # intent files, and must precede reading/validating them.
+        runtime = native_runtime()
+        runtime.bind()
+        if recover(root,target,lambda: runtime.acknowledge(root,target)):
+            raise RuntimeError("fresh authorization required")
+
+    ai1.require(all((args.registration,args.binding,args.snapshot)), "private registration inputs required")
+    registration,binding = map(private_json,(args.registration,args.binding))
+    authority = bytes.fromhex(trust["binding_authority_public"])
+    key = bytes.fromhex(trust["local_binding_key"])
+    worker_binding = binding["binding"]
+    binding_signature = bytes.fromhex(binding["signature"])
+    shared = dict(key=key, snapshot=args.snapshot, registration_signature=registration["signature"],
+                  registration_apikey=registration["apikey"])
+    if args.command == "plan":
+        result = bridge.prepare(root, target, worker_binding, binding_signature, authority, **shared,
+                                cache=args.cache, history=args.history, identity=registration["ai1_identity"],
+                                ai1_policy=private_json(args.policy), market=private_json(args.market))
+        write_new(args.out, result)
+        print("HM1_PRIVATE_PLAN_READY; activation_authorized=false")
+    else:
+        intent = private_json(args.intent)
+        plan = private_json(args.plan)
+        bridge.apply(root, target, worker_binding, binding_signature, authority, **shared,
+                     seal=plan["seal"], intent=intent["intent"],
+                     intent_signature=bytes.fromhex(intent["signature"]),
+                     trusted_intent_public=bytes.fromhex(trust["intent_public"]),
+                     runtime=runtime)
+        print("HM1_SIGNED_CONFIGURATION_ACKNOWLEDGED")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # Private inputs, process metadata and provider errors are never
+        # printed. Recovery obligation is persisted by the provisioner.
+        print("HOLD: private input, authorization, runtime or recovery verification failed", file=sys.stderr)
+        sys.exit(1)

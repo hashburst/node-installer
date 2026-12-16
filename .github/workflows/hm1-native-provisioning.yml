@@ -50,3 +50,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 110s "$1" -m tests.hm1_real_runtime_acceptance "$2"' _ "$(command -v python)" "$RUNNER_TEMP/hb-native/HashburstMiner"
+      - name: Acquire official locked AI1 artifact and manifest
+        run: |
+          set -euo pipefail
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/r3-cache" --fetch
+      - name: R3 official AI1 worker and payout boundary regression
+        run: |
+          set -euo pipefail
+          HB_AI1_RELEASE_CACHE="$RUNNER_TEMP/r3-cache" python -m unittest -v tests.test_r3_cryptomining_hm1
+      - name: New R3 official AI1 signed worker to real HM1 (loopback only)
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 160s "$1" -m tests.r3_real_official_ai1_hm1 "$2" "$3"' _ "$(command -v python)" "$RUNNER_TEMP/hb-native/HashburstMiner" "$RUNNER_TEMP/r3-cache"

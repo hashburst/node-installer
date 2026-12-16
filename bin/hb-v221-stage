@@ -53,6 +53,27 @@ def stage(cache, fetch=False):
             for name in sorted(names):
                 p=cache/name
                 if not p.exists(): os.link(work/name,p)
+    # Consume the official AI1 manifest alongside its locked release archive.
+    ai1=next((a for a in assets if a['repository']=='hashburst/mining-accelerator'),None)
+    if ai1:
+        import sys
+        sys.path.insert(0,str(ROOT))
+        from lib.v221_ai1_release import MANIFEST,pins,verify_release
+        _, component=pins()
+        p=cache/MANIFEST
+        if p.is_symlink(): raise ValueError('symlink refused')
+        if not p.exists():
+            if not fetch: raise FileNotFoundError(MANIFEST)
+            url='https://github.com/'+ai1['repository']+'/releases/download/'+ai1['tag']+'/'+MANIFEST
+            with tempfile.NamedTemporaryFile(dir=cache,delete=False) as f:
+                tmp=pathlib.Path(f.name)
+                try:
+                    with urllib.request.urlopen(url,timeout=60) as response:
+                        data=response.read(1024*1024+1)
+                    if len(data)>1024*1024: raise ValueError('AI1 manifest too large')
+                    f.write(data); f.flush(); verify(tmp,component['manifest_sha256']); os.link(tmp,p)
+                finally: tmp.unlink(missing_ok=True)
+        verify_release(cache)
     print('V221_ARTIFACT_DIGESTS=PASS')
 if __name__=='__main__':
     p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--fetch',action='store_true'); a=p.parse_args(); stage(a.cache,a.fetch)

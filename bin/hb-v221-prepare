@@ -34,6 +34,9 @@ def prepare(cache, target, install_node_runtime=False):
     from lib.v221_node_signature import verify
     payload = verify(cache,node['source_commit'])
     if payload['assets'][node['asset']] != node['sha256']: raise ValueError('Node signed digest mismatch')
+    if any(a['repository']=='hashburst/mining-accelerator' for a in lock['assets']):
+        from lib.v221_ai1_release import verify_release
+        verify_release(cache)
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
         work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
         for a in lock['assets']:
