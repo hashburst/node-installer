@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Prepare one private offline source capture; never contact production."""
+import argparse
+import os
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib import v221_r3_live_collection as collection
+from lib.v221_ai1_release import canonical
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    args = parser.parse_args()
+    print(canonical(collection.prepare(args.root)).decode())
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        print("HOLD: private source capture unavailable, rejected or already exists", file=sys.stderr)
+        sys.exit(1)

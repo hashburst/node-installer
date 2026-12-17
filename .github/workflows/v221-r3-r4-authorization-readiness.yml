@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'lib/v221_authorization_readiness.py'
+      - 'lib/v221_r3_live_collection.py'
+      - 'bin/hb-v221-r3-live-collect'
+      - 'tests/test_v221_r3_live_collection.py'
       - 'lib/v221_release_readiness.py'
       - 'bin/hb-v221-authorization-readiness'
       - 'tests/test_v221_authorization_readiness.py'
@@ -37,6 +40,7 @@ jobs:
       - name: Disposable signed authorization fixtures and refusal tests
         run: |
           set -euo pipefail
+          python -m unittest -v tests.test_v221_r3_live_collection
           HB_R3_AUTH_RELEASE_CACHE="$RUNNER_TEMP/r3-r4-cache" python -m unittest -v tests.test_v221_authorization_readiness
           echo R3_PRODUCTION_ACCOUNT_PAYOUT_OWNERSHIP=NOT_TESTED
           echo R3_PRODUCTION_TEP_HBT_CUSTODY=NOT_TESTED
