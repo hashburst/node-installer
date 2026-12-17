@@ -97,6 +97,11 @@ class R4Preservation(unittest.TestCase):
         self.assertEqual(pending["binding_state"],"HOLD_UNSIGNED_CANDIDATE")
         for field in ("signed","activation_authorized","automatic_production_apply"):
             self.assertIs(pending[field],False)
+        self.assertRegex(pending["candidate_source_tree"],r"^[0-9a-f]{40}$")
+        self.assertRegex(pending["candidate_ci_artifact_zip_sha256"],r"^[0-9a-f]{64}$")
+        self.assertEqual(pending["candidate_runtime_evidence"]["NODE_V022_CANDIDATE_RELEASE_SIGNATURE"],
+                         "NOT_AUTHORIZED_NOT_TESTED")
+        self.assertNotEqual(pending["candidate_source_commit"],pending["prior_candidate"]["candidate_source_commit"])
         self.assertIs(lock["activation_authorized"],False)
         self.assertIs(composition["policy"]["automatic_production_apply"],False)
         print("R4_NODE_UNSIGNED_CANDIDATE_QUARANTINED=PASS")

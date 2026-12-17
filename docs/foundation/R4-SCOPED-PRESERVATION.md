@@ -22,3 +22,41 @@ or a substitute for official release bytes. No production authorization
 is granted. Final reconciliation remains HOLD until independently signed
 release, status verification and new binding acceptance. R3 production
 account/payout ownership and the integrated acceptance marker remain open.
+
+## R4 integrated isolated coexistence
+
+The next gate executes the exact locked Node v0.2.1 signed package, TEP
+v1.0.0-mainnet bundle's testnet peer, WebApp Core v2.0.0 browser, official
+AI1 v0.1.4 shadow CLI, and accepted HM1 source build together in a fresh
+Linux loopback-only network namespace. The unprivileged TEP peer and
+browser remain alive while the root harness observes the disposable Node
+identity and authenticated HM1 runtime and executes the AI1 shadow plan.
+A second actual TEP signed challenge and browser network selection verify
+continued health; the original HM1 process and route, its config, Node
+identity/state, installed runtime and all four inactive package trees must
+remain unchanged. The shadow plan is NOT signed/applied. No upgrade or
+rollback is repeated by this new gate. Existing standing CI is unchanged
+except for the added checks.
+
+Successful execution emits only
+`R4_FIVE_RUNTIME_ISOLATED_COEXISTENCE=PASS` and
+`R4_CROSS_RUNTIME_STATE_AND_SHADOW_PRESERVATION=PASS` for the newly tested
+scope. Registration, pool and AI1 history/market fixtures do not establish
+external account or payout ownership; TEP is testnet-only and the WebApp
+is not deployed. The gate cannot authorize production. An isolated
+coexistence PASS cannot alone establish `R2B2_R3_ACCEPTANCE_COMPLETE`.
+
+### Node v0.2.2 successor (record, not promotion)
+
+Node source PR #20 merged at `11945acfc19c7ebf02aff1cfc3f298de641d68fd`
+(main CI 50024777428). Candidate
+`f8e0734ed877d9187b15cf3bfe85cd3c40eb29b5` passed isolated upgrade/rollback,
+identity and anti-replay preservation, live status and official AI1 shadow
+in [run 50025574574](https://github.com/hashburst/node/actions/runs/50025574574),
+job 154209765890. The existing candidate evidence JSON records the
+candidate artifact ZIP digest and retains the prior candidate. Signature
+was not authorized/tested. Keep v0.2.1 as the only active binding, leave
+automatic production apply disabled, and wait for an official signature,
+public verification and all applicable R3/R4 authorization gates. The
+isolated acceptance does not substitute for authorized real registration,
+account/payout ownership, or a full-node bootstrap.

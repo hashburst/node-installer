@@ -17,7 +17,7 @@ jobs:
       - run: python -m pip install cryptography
       - name: Fixture boundaries and existing provisioning regression
         run: |
-          python -m unittest -v tests.test_foundation_hm1_adapter tests.test_foundation_mining_runtime tests.test_foundation_mining_provisioner tests.test_foundation_mining_config tests.test_foundation_config_transaction
+          python -m unittest -v tests.test_foundation_hm1_adapter tests.test_foundation_mining_runtime tests.test_foundation_mining_provisioner tests.test_foundation_mining_config tests.test_foundation_config_transaction tests.test_v221_r4_runtime_coexistence
   hm1-real:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -62,3 +62,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 160s "$1" -m tests.r3_real_official_ai1_hm1 "$2" "$3"' _ "$(command -v python)" "$RUNNER_TEMP/hb-native/HashburstMiner" "$RUNNER_TEMP/r3-cache"
+      - uses: actions/checkout@v4
+        with:
+          repository: hashburst/node
+          ref: 4d04740714a29d58e3aaf78f5c3adb2c957bce11
+          path: r4-node-v021-source
+          persist-credentials: false
+      - name: Install isolated composition test drivers
+        run: python -m pip install pexpect==4.9.0 playwright==1.56.0
+      - name: R4 five-runtime coexistence and read-only shadow (loopback only)
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 240s "$1" -B -m tests.v221_r4_runtime_coexistence "$2" "$3" "$4" "$5"' _ "$(command -v python)" "$RUNNER_TEMP/r3-cache" "$PWD/r4-node-v021-source" "$RUNNER_TEMP/hb-native/HashburstMiner" "$(id -un)"

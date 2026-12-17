@@ -139,7 +139,7 @@ def verify_challenge(health, proof, nonce):
 
 
 @contextlib.contextmanager
-def _peer(script, state):
+def _peer(script, state, *, with_port=False):
     isolated()
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -165,7 +165,7 @@ def _peer(script, state):
         require(request(port, "/genesis") == {"node_id": node, "bound": False},
                 "unexpected TEP production binding")
         require(proc.poll() is None, "TEP peer exited")
-        yield node
+        yield (node, port) if with_port else node
     finally:
         if proc.poll() is None:
             proc.terminate()
