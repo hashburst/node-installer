@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Private R3 evidence challenge/verification; no production mutation or signing."""
+import argparse
+import os
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from lib import v221_authorization_readiness as gate
+from lib.foundation_enrollment import message
+
+
+def write_new(path,result):
+    path=path.absolute()
+    parent=gate.private_root(path.parent)
+    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"wb") as stream:
+        stream.write(message(result))
+        stream.flush()
+        os.fsync(stream.fileno())
+    fd=os.open(parent,os.O_DIRECTORY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
+
+def main():
+    os.umask(0o077)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root",type=Path,required=True)
+    parser.add_argument("--node-env",type=Path,required=True)
+    sub=parser.add_subparsers(dest="action",required=True)
+    issue=sub.add_parser("issue")
+    issue.add_argument("--out",type=Path,required=True)
+    requests=sub.add_parser("requests")
+    for key in ("cache","challenge","out"):
+        requests.add_argument("--"+key,type=Path,required=True)
+    verify=sub.add_parser("verify")
+    for key in ("cache","challenge","proofs"):
+        verify.add_argument("--"+key,type=Path,required=True)
+    a=parser.parse_args()
+    if a.action=="issue":
+        write_new(a.out,gate.issue(a.root,a.node_env))
+        print("R3_PRIVATE_CHALLENGE_ISSUED; activation_authorized=false")
+    elif a.action=="requests":
+        write_new(a.out,gate.requests(a.root,a.node_env,a.cache,gate.private_json(a.challenge)))
+        print("R3_PRIVATE_SIGNING_REQUESTS_READY; activation_authorized=false")
+    else:
+        result=gate.verify(a.root,a.node_env,a.cache,gate.private_json(a.challenge),gate.private_json(a.proofs))
+        print(message(result).decode())
+
+if __name__=="__main__":
+    try: main()
+    except Exception:
+        print("HOLD: private authorization evidence unavailable or rejected",file=sys.stderr)
+        sys.exit(1)

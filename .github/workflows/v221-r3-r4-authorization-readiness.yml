@@ -1,0 +1,62 @@
+name: v2.2.1 R3-R4 private authorization contract and unsigned release readiness
+on:
+  push:
+    paths:
+      - 'lib/v221_authorization_readiness.py'
+      - 'lib/v221_release_readiness.py'
+      - 'bin/hb-v221-authorization-readiness'
+      - 'tests/test_v221_authorization_readiness.py'
+      - 'tests/test_v221_release_readiness.py'
+      - 'distribution/**'
+      - '.github/workflows/v221-r3-r4-authorization-readiness.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: hashburst/node
+          ref: f8e0734ed877d9187b15cf3bfe85cd3c40eb29b5
+          path: node-candidate-reference
+          persist-credentials: false
+      - name: Acquire locked official artifacts and verifier dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install cryptography==50.0.2 eth-keys==0.7.0 pycryptodome==3.23.0
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/r3-r4-cache" --fetch
+      - name: Disposable signed authorization fixtures and refusal tests
+        run: |
+          set -euo pipefail
+          HB_R3_AUTH_RELEASE_CACHE="$RUNNER_TEMP/r3-r4-cache" python -m unittest -v tests.test_v221_authorization_readiness
+          echo R3_PRODUCTION_ACCOUNT_PAYOUT_OWNERSHIP=NOT_TESTED
+          echo R3_PRODUCTION_TEP_HBT_CUSTODY=NOT_TESTED
+      - name: Rebuild exact candidate twice, not final release
+        run: |
+          set -euo pipefail
+          cd node-candidate-reference
+          test "$(git rev-parse HEAD)" = f8e0734ed877d9187b15cf3bfe85cd3c40eb29b5
+          python tools/build_v022_candidate.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/candidate-a"
+          python tools/build_v022_candidate.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/candidate-b"
+          diff -r "$RUNNER_TEMP/candidate-a" "$RUNNER_TEMP/candidate-b"
+          (cd "$RUNNER_TEMP/candidate-a" && sha256sum -c SHA256SUMS)
+          if python tools/build_v022_final.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/final" >"$RUNNER_TEMP/final.log" 2>&1; then
+            echo "unexpected final build under HOLD"; exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/final"
+          grep -F 'release policy rejected: release_status' "$RUNNER_TEMP/final.log"
+          echo R4_NODE_V022_FINAL_BUILD_UNDER_HOLD=REFUSED
+      - name: Verify actual unsigned archive, manifest, SBOM, provenance and negative boundaries
+        run: |
+          set -euo pipefail
+          python -m lib.v221_release_readiness --candidate "$RUNNER_TEMP/candidate-a"
+          HB_R4_NODE_CANDIDATE_DIR="$RUNNER_TEMP/candidate-a" python -m unittest -v tests.test_v221_release_readiness

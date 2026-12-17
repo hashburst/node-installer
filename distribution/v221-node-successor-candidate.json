@@ -33,5 +33,28 @@
     "candidate_ci_job": 154156968764,
     "candidate_ci_artifact_id": 17095615351,
     "candidate_ci_artifact_zip_sha256": "a4c21251a209933dd50ff7a958020e0620236a636f3b5210d7f5073d09351c52"
+  },
+  "candidate_package_sha256": {
+    "HashBurst-Node-v0.2.2-candidate.tar.gz": "ec37f66556fb0003cb39f68f31d94766497333f2d53ec8834c3de986d4b29d7e",
+    "manifest.json": "e1536cef288df0aedb68903564e54216aeb7c3004cd07162e3e16929c54c684b",
+    "provenance.json": "692e9441795c509109de35c1c836b620e588924c4bb2235e9d87ea50840b97a3",
+    "sbom.cdx.json": "d78b6bc163a1388d3a2ea742444bc258340b6527d26214da1b2cf660b0a6407a"
+  },
+  "release_readiness": {
+    "decision": "HOLD",
+    "candidate_rebuilt_twice_identically": true,
+    "final_builder_refused_candidate_policy": true,
+    "installer_integrated_evidence": {
+      "source_commit": "779c4fb1b2426ebff2c914b36cabd22e51cef5c8",
+      "workflow_run": 50030982448,
+      "job": 154228354935,
+      "R4_FIVE_RUNTIME_ISOLATED_COEXISTENCE": "PASS",
+      "R4_CROSS_RUNTIME_STATE_AND_SHADOW_PRESERVATION": "PASS",
+      "R4_PRODUCTION_ACCOUNT_PAYOUT_AND_DEPLOYMENT": "NOT_TESTED"
+    },
+    "production_worker_account_and_payout_ownership": "HOLD_AUTHORIZED_SOURCE_REQUIRED",
+    "production_tep_enrollment_and_hbt_custody": "HOLD_OPERATOR_PROOFS_REQUIRED",
+    "official_release_signature": "HOLD_NOT_AUTHORIZED",
+    "installer_binding_change": "HOLD_UNTIL_SIGNED_VERIFIED_RELEASE"
   }
 }
