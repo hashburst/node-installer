@@ -1,0 +1,18 @@
+{
+  "schema": "hashburst-v221-node-successor-evidence-v1",
+  "current_release": "v0.2.1",
+  "current_source_commit": "4d04740714a29d58e3aaf78f5c3adb2c957bce11",
+  "current_archive_sha256": "6c93aa38a4b41ab03734a82d3d28f385853b0a526f8656adca9c9e4d107eec8b",
+  "candidate_repository": "hashburst/node",
+  "candidate_release": "v0.2.2",
+  "source_correction_pr": 20,
+  "candidate_source_commit": "ed37a7df6f313b0a5e66b7bcb46e5647e20477db",
+  "candidate_ci_run": 50010002189,
+  "candidate_ci_job": 154156968764,
+  "candidate_ci_artifact_id": 17095615351,
+  "candidate_ci_artifact_zip_sha256": "a4c21251a209933dd50ff7a958020e0620236a636f3b5210d7f5073d09351c52",
+  "binding_state": "HOLD_UNSIGNED_CANDIDATE",
+  "signed": false,
+  "activation_authorized": false,
+  "automatic_production_apply": false
+}

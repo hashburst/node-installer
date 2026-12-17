@@ -1,0 +1,47 @@
+name: v2.2.1 R4 scoped preservation and inactive rollback
+on:
+  push:
+    paths:
+      - 'tests/test_v221_r4_preservation.py'
+      - '.github/workflows/v221-r4-preservation.yml'
+      - 'distribution/**'
+      - 'bin/hb-v221-*'
+      - 'lib/v221_*'
+      - 'install.sh'
+      - '.github/workflows/ci.yml'
+      - 'aggregator/**'
+      - 'hbfiles/**'
+      - 'replication/**'
+      - 'ipfs-scripts/**'
+      - 'ha/**'
+      - 'tep/**'
+      - 'systemd/**'
+      - 'config/**'
+      - 'baseline/**'
+      - 'patched/**'
+      - 'integrations/**'
+      - 'staging/**'
+      - 'tools/**'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  preservation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire exact v2.2.0 baseline and official locked artifacts
+        run: |
+          set -euo pipefail
+          git fetch --depth 1 origin refs/tags/v2.2.0
+          test "$(git rev-parse FETCH_HEAD^{commit})" = 6a53ee0cfe6a5b24ed26312739bc936d6463b6b4
+          python -m pip install cryptography==50.0.2
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/r4-cache" --fetch
+      - name: Scoped preservation and real inactive generation rollback
+        run: HB_R4_RELEASE_CACHE="$RUNNER_TEMP/r4-cache" python -m unittest -v tests.test_v221_r4_preservation
