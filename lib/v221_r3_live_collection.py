@@ -14,6 +14,7 @@ from lib import v221_ai1_release as ai1
 from lib.v221_legacy_contract import parse_snapshot
 
 COINS = {"BTC", "BCH", "DOGE", "LTC", "XMR", "DASH", "ETC", "RVN", "HBT"}
+MAX_REFERENCES_PER_COIN = 64
 
 
 def require(ok, reason):
@@ -56,15 +57,31 @@ def matching_row(registration, rows):
     return dict(signature=row["signature"], apikey=row["apikey"], type=types)
 
 
+def wallet_reference(value):
+    # This is a conservative lexical refusal boundary, not proof that a
+    # value is a public address. Operator review and ownership evidence remain
+    # mandatory. Reject familiar secret encodings without logging the value.
+    require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", value)
+            and not re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}", value)
+            and not re.fullmatch(r"[5KL9c][1-9A-HJ-NP-Za-km-z]{50,51}", value)
+            and not value.lower().startswith(("xprv", "yprv", "zprv", "tprv", "sprv")),
+            "unsupported wallet reference format")
+
+
 def wallet_references(wallets):
-    # Only an explicitly reviewed flat address/reference map is supported.
-    # Do not silently flatten, normalize, redact or migrate unknown formats.
+    # Reviewed legacy maps can contain a string or an ordered list of strings
+    # per coin. Preserve exact type, order and multiplicity: the original
+    # binding commits to the complete wallet object, not a normalized subset.
     require(isinstance(wallets, dict) and bool(wallets), "wallet references missing")
     require(set(wallets) <= COINS, "unsupported wallet reference format")
     for value in wallets.values():
-        require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", value)
-                and not re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}", value),
-                "unsupported wallet reference format")
+        if isinstance(value, list):
+            require(1 <= len(value) <= MAX_REFERENCES_PER_COIN,
+                    "unsupported wallet reference format")
+            for ref in value:
+                wallet_reference(ref)
+        else:
+            wallet_reference(value)
     return wallets
 
 

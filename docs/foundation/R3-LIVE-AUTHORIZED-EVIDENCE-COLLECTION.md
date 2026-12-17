@@ -62,12 +62,15 @@ Export in an owner-only (0700) operator evidence directory, files 0600:
 - `r3-source-wallet-references.json`: exact non-custodial reference map
   from the selected wallet metadata, explicitly reviewed by the operator
   to confirm that it contains no secret material. Do not copy a wallet
-  keystore, seed, private key or password. The importer supports only flat
-  uppercase BTC/BCH/DOGE/LTC/XMR/DASH/ETC/RVN/HBT mappings to nonempty
-  single-token references; it preserves values exactly. It does not validate
-  addresses cryptographically. Any other real schema requires review, not
-  conversion or silent exclusion of fields. If the original is not this
-  shape, HOLD; do not make a substitute fixture.
+  keystore, seed, private key or password. The importer supports uppercase
+  BTC/BCH/DOGE/LTC/XMR/DASH/ETC/RVN/HBT mappings to a nonempty single-token
+  reference or an ordered, nonempty list of up to 64 such references per
+  coin. Both representations must be kept exactly as observed, including
+  repeated entries, array order and string versus list type. Never flatten,
+  deduplicate or change payout destinations. Lexical refusal of common secret
+  encodings is not cryptographic address validation or proof of ownership.
+  Other schemas require review, not conversion or silent exclusion. If the
+  original is not supported, HOLD; do not make a substitute fixture.
 - `r3-source-receipt.json`: exact JSON object, schema
   `hashburst-r3-source-capture-v1`, source_kind `verified_backup` or
   `authorized_readonly_db`, private capture_id, consistent_capture

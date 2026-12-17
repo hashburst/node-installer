@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from lib import v221_r3_live_collection as collection, v221_ai1_release as ai1
-from lib.cryptomining_hm1 import selected_record
+from lib.cryptomining_hm1 import selected_record, commitment
 
 
 class SourceCollection(unittest.TestCase):
@@ -87,6 +87,47 @@ class SourceCollection(unittest.TestCase):
             self.wallets = value
             self.capture()
             self.rejected()
+
+    def test_wallet_array_order_multiplicity_and_type_preserved(self):
+        self.wallets = {"XMR": ["fixture-second", "fixture-first", "fixture-second"],
+                        "BTC": ["fixture-btc"], "LTC": "fixture-single"}
+        self.capture()
+        result = collection.prepare(self.root)
+        record = selected_record(self.root / "snapshot.json", self.reg["signature"], self.reg["apikey"])
+        self.assertEqual(record["wallets"], self.wallets)
+        self.assertEqual(record["wallets"]["XMR"], self.wallets["XMR"])
+        self.assertEqual(record["wallets"]["BTC"], ["fixture-btc"])
+        self.assertFalse(result["production_account_ownership_verified"])
+        self.assertEqual(result["release_decision"], "HOLD")
+        key = b"fixture-binding-key".ljust(32, b"-")
+        original = commitment(key, "payout-v1", record["wallets"])
+        for changed in (
+            dict(self.wallets, XMR=["fixture-first", "fixture-second", "fixture-second"]),
+            dict(self.wallets, XMR=["fixture-second", "fixture-first"]),
+            dict(self.wallets, BTC="fixture-btc"),
+        ):
+            self.assertNotEqual(original, commitment(key, "payout-v1", changed))
+
+    def test_wallet_array_refuses_empty_nested_nonstrings_and_secret_like_values(self):
+        for value in ([], [""], [1], [True], [None], [["fixture-address"]],
+                      [{"address": "fixture-address"}], ["a"*64],
+                      ["K" + "a"*51], ["xprv-fixture"], ["two words"],
+                      ["fixture-address"] * (collection.MAX_REFERENCES_PER_COIN + 1)):
+            self.wallets = {"BTC": value}
+            self.capture()
+            self.rejected()
+
+    def test_shared_api_key_across_distinct_registrations_stays_hold(self):
+        self.wallets = {"XMR": ["fixture-wallet"]}
+        self.rows.append(dict(self.rows[0], user_id=2, signature="different-registration"))
+        self.capture()
+        self.rejected()
+
+    def test_array_receipt_commits_to_exact_order(self):
+        self.wallets = {"XMR": ["first-fixture", "second-fixture"]}
+        self.capture()
+        self.write("r3-source-wallet-references.json", {"XMR": ["second-fixture", "first-fixture"]})
+        self.rejected()
 
     def test_receipt_must_match_and_capture_be_reviewed(self):
         for override in (dict(rows_sha256="0"*64), dict(wallet_sha256="0"*64),
