@@ -102,3 +102,14 @@ controllo `git diff --check`.
 
 Questo indice non sostituisce le guide specialistiche: le collega e ne
 definisce il perimetro pubblico.
+
+## 9. Supplementi operativi candidati
+
+Queste guide integrano la baseline C2–C8. Le funzionalità non ancora pubblicate non sono autorizzate per la produzione.
+
+- Avvio rapido: [IT](HASHBURST-QUICK-START-GUIDE-IT.md) / [EN](HASHBURST-QUICK-START-GUIDE-EN.md)
+- Installazione Full Node: [IT](HASHBURST-FULL-NODE-INSTALLATION-GUIDE-IT.md) / [EN](HASHBURST-FULL-NODE-INSTALLATION-GUIDE-EN.md)
+- Aggiornamento nodo esistente: [IT](HASHBURST-EXISTING-NODE-UPGRADE-GUIDE-IT.md) / [EN](HASHBURST-EXISTING-NODE-UPGRADE-GUIDE-EN.md)
+- Recupero worker e rotazione API-key: [IT](HASHBURST-WORKER-RECOVERY-API-KEY-ROTATION-GUIDE-IT.md) / [EN](HASHBURST-WORKER-RECOVERY-API-KEY-ROTATION-GUIDE-EN.md)
+- Configurazione mining e payout: [IT](HASHBURST-MINING-PAYOUT-CONFIGURATION-GUIDE-IT.md) / [EN](HASHBURST-MINING-PAYOUT-CONFIGURATION-GUIDE-EN.md)
+- API di integrazione enterprise: [IT](HASHBURST-ENTERPRISE-INTEGRATION-API-GUIDE-IT.md) / [EN](HASHBURST-ENTERPRISE-INTEGRATION-API-GUIDE-EN.md)

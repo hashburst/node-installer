@@ -100,3 +100,14 @@ consistency, and `git diff --check`.
 
 This index does not replace the specialized guides; it links them and
 defines their public documentation perimeter.
+
+## 9. Candidate operational supplements
+
+These guides supplement the C2–C8 baseline. Unpublished capabilities are not authorized for production.
+
+- Quick Start: [IT](HASHBURST-QUICK-START-GUIDE-IT.md) / [EN](HASHBURST-QUICK-START-GUIDE-EN.md)
+- Full Node Installation: [IT](HASHBURST-FULL-NODE-INSTALLATION-GUIDE-IT.md) / [EN](HASHBURST-FULL-NODE-INSTALLATION-GUIDE-EN.md)
+- Existing Node Upgrade: [IT](HASHBURST-EXISTING-NODE-UPGRADE-GUIDE-IT.md) / [EN](HASHBURST-EXISTING-NODE-UPGRADE-GUIDE-EN.md)
+- Worker Recovery & API-key Rotation: [IT](HASHBURST-WORKER-RECOVERY-API-KEY-ROTATION-GUIDE-IT.md) / [EN](HASHBURST-WORKER-RECOVERY-API-KEY-ROTATION-GUIDE-EN.md)
+- Mining & Payout Configuration: [IT](HASHBURST-MINING-PAYOUT-CONFIGURATION-GUIDE-IT.md) / [EN](HASHBURST-MINING-PAYOUT-CONFIGURATION-GUIDE-EN.md)
+- Enterprise Integration API: [IT](HASHBURST-ENTERPRISE-INTEGRATION-API-GUIDE-IT.md) / [EN](HASHBURST-ENTERPRISE-INTEGRATION-API-GUIDE-EN.md)
