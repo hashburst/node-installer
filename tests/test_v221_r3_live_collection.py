@@ -45,7 +45,8 @@ class SourceCollection(unittest.TestCase):
         self.assertEqual(record["type"], ["hpc", "node"])
         self.assertEqual(record["wallets"], self.wallets)
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(result["release_decision"], "HOLD")
+        self.assertEqual(result["production_operation_decision"], "HOLD")
+        self.assertEqual(result["technical_release_decision"], "NOT_EVALUATED")
         self.assertFalse(result["source_attestation_verified"])
         self.assertFalse(result["production_account_ownership_verified"])
         with self.assertRaises(FileExistsError):
@@ -98,7 +99,8 @@ class SourceCollection(unittest.TestCase):
         self.assertEqual(record["wallets"]["XMR"], self.wallets["XMR"])
         self.assertEqual(record["wallets"]["BTC"], ["fixture-btc"])
         self.assertFalse(result["production_account_ownership_verified"])
-        self.assertEqual(result["release_decision"], "HOLD")
+        self.assertEqual(result["production_operation_decision"], "HOLD")
+        self.assertEqual(result["technical_release_decision"], "NOT_EVALUATED")
         key = b"fixture-binding-key".ljust(32, b"-")
         original = commitment(key, "payout-v1", record["wallets"])
         for changed in (
@@ -160,4 +162,4 @@ class SourceCollection(unittest.TestCase):
             for value in [self.reg["signature"], self.reg["apikey"], *self.wallets.values()]:
                 self.assertNotIn(value.encode(), proc.stdout + proc.stderr)
             if expected == 0:
-                self.assertEqual(json.loads(proc.stdout)["release_decision"], "HOLD")
+                self.assertEqual(json.loads(proc.stdout)["production_operation_decision"], "HOLD")

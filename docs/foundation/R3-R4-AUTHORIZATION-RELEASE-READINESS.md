@@ -115,8 +115,10 @@ replayed, cross-worker and cross-network challenges fail closed; invalid
 proofs do not consume a challenge. Keep all evidence files private. The
 redacted result distinguishes verification under independently configured
 local trust from independently retrieving provider evidence. It intentionally
-returns release HOLD even for a cryptographically valid bundle: the authorized
-operator must review the source records and the formal release authorization.
+returns production_operation_decision=HOLD even for a cryptographically valid
+bundle: the authorized stakeholder/operator must review the source records.
+The technical release decision is NOT_EVALUATED by this private verifier;
+its results are not prerequisites for building and distributing software.
 
 ## Node successor readiness: decision HOLD
 
@@ -139,8 +141,8 @@ final builder refuses the unpromoted candidate. No distributable final
 package or signature is created. SBOM scope is packaged source files, not
 external dependency inventory.
 
-After the authorized real R3 evidence and integrated acceptance gates have
-been accepted, the existing Node final builder requires a reviewed committed
+After the isolated technical acceptance gates have been accepted, the
+existing Node final builder requires a reviewed committed
 accepted policy, ancestor candidate SHA, workflow run and explicit distribution
 approval. Review the real evidence (not a free-text assertion), retain
 `production_apply_eligible=false` and `automatic_production_apply=false`,
@@ -149,9 +151,12 @@ Then build, verify manifest/SBOM/provenance, sign with the independently
 authorized official key on the designated signing host, and verify the
 signature and exact public artifact bytes before considering an Installer
 binding change. No final builder override or policy edit under HOLD.
-The active Installer artifact lock remains byte-identical v0.2.1; do not merge,
-publish, deploy or claim `R2B2_R3_ACCEPTANCE_COMPLETE` while the required
-authorization and signature gates are missing.
+The active Installer artifact lock remains byte-identical v0.2.1; do not
+bind or publish v0.2.2 without the official verified release signature.
+Individual stakeholder proofs and Foundation governance/terms are outside
+the technical distribution scope; their productive operations remain HOLD.
+Do not claim the original broad `R2B2_R3_ACCEPTANCE_COMPLETE` on technical
+acceptance alone. Deployment requires its own approved backup and host gates.
 
 CI tests generate disposable fixture keys and source statements. Their marker
 `R3_AUTHORIZATION_CONTRACT_FIXTURE=PASS` is never a production acceptance

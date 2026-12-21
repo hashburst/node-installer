@@ -13,6 +13,9 @@ class Candidate(unittest.TestCase):
         value=verify(CANDIDATE_DIR)
         self.assertTrue(value["candidate_bytes_verified"])
         self.assertEqual(value["release_decision"],"HOLD")
+        self.assertEqual(value["technical_release_scope"],"TECHNICAL_DISTRIBUTION_ONLY")
+        self.assertIs(value["stakeholder_proofs_required_for_distribution"],False)
+        self.assertEqual(value["production_operation_decision"],"NOT_EVALUATED")
         self.assertFalse(value["signed"])
         self.assertFalse(value["installer_binding_changed"])
 

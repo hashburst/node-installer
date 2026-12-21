@@ -52,9 +52,17 @@
       "R4_CROSS_RUNTIME_STATE_AND_SHADOW_PRESERVATION": "PASS",
       "R4_PRODUCTION_ACCOUNT_PAYOUT_AND_DEPLOYMENT": "NOT_TESTED"
     },
+    "official_release_signature": "HOLD_NOT_AUTHORIZED",
+    "installer_binding_change": "HOLD_UNTIL_SIGNED_VERIFIED_RELEASE",
+    "scope": "TECHNICAL_DISTRIBUTION_ONLY",
+    "requires_stakeholder_proofs_or_foundation_terms": false
+  },
+  "production_operation_readiness": {
     "production_worker_account_and_payout_ownership": "HOLD_AUTHORIZED_SOURCE_REQUIRED",
     "production_tep_enrollment_and_hbt_custody": "HOLD_OPERATOR_PROOFS_REQUIRED",
-    "official_release_signature": "HOLD_NOT_AUTHORIZED",
-    "installer_binding_change": "HOLD_UNTIL_SIGNED_VERIFIED_RELEASE"
+    "scope": "STAKEHOLDER_OPERATIONS_ONLY",
+    "foundation_terms_and_governance": "DEFERRED_TO_ECOSYSTEM",
+    "required_for_technical_distribution": false,
+    "activation_authorized": false
   }
 }

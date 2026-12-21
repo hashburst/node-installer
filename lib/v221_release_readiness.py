@@ -19,6 +19,10 @@ def verify(directory):
                 and pending["binding_state"]=="HOLD_UNSIGNED_CANDIDATE"
                 and pending["signed"] is pending["activation_authorized"] is pending["automatic_production_apply"] is False
                 and pending["release_readiness"]["decision"]=="HOLD"
+                and pending["release_readiness"]["scope"]=="TECHNICAL_DISTRIBUTION_ONLY"
+                and pending["release_readiness"]["requires_stakeholder_proofs_or_foundation_terms"] is False
+                and pending["production_operation_readiness"]["required_for_technical_distribution"] is False
+                and pending["production_operation_readiness"]["activation_authorized"] is False
                 and pending["candidate_runtime_evidence"]["NODE_V022_CANDIDATE_RELEASE_SIGNATURE"]=="NOT_AUTHORIZED_NOT_TESTED",
                 "candidate or active binding policy mismatch")
     pins=pending["candidate_package_sha256"]
@@ -41,6 +45,9 @@ def verify(directory):
         "artifact_sha256":pins[CANDIDATE],"sbom_sha256":pins["sbom.cdx.json"],"signed":False},
         "candidate provenance mismatch")
     return {"candidate_bytes_verified":True,"release_decision":"HOLD",
+            "technical_release_scope":"TECHNICAL_DISTRIBUTION_ONLY",
+            "stakeholder_proofs_required_for_distribution":False,
+            "production_operation_decision":"NOT_EVALUATED",
             "signed":False,"automatic_production_apply":False,"installer_binding_changed":False}
 
 if __name__=="__main__":

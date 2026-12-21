@@ -57,6 +57,7 @@ job 154209765890. The existing candidate evidence JSON records the
 candidate artifact ZIP digest and retains the prior candidate. Signature
 was not authorized/tested. Keep v0.2.1 as the only active binding, leave
 automatic production apply disabled, and wait for an official signature,
-public verification and all applicable R3/R4 authorization gates. The
-isolated acceptance does not substitute for authorized real registration,
+public verification and new technical binding acceptance. Stakeholder proof
+collection is not a technical distribution prerequisite. The isolated
+acceptance does not substitute for authorized real registration,
 account/payout ownership, or a full-node bootstrap.

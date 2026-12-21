@@ -111,5 +111,7 @@ process and persistent journal. The plan/seal/report remain private.
   macOS/other algorithm acceptance remain separately gated. Without trusted
   issuer records and explicitly authorized infrastructure, do not claim
   `R3_WORKER_PROVISIONING=PASS`, `R3_PAYOUT_PRESERVATION=PASS` (production),
-  or `R2B2_R3_ACCEPTANCE_COMPLETE`. Never promote Node policy or publish
-  Installer v2.2.1 while broader integrated gates remain open.
+  or `R2B2_R3_ACCEPTANCE_COMPLETE` in its original broader productive scope.
+  These proofs are required only for their respective productive operations,
+  not for technical distribution of disabled-by-default, verified software.
+  Do not publish without technical acceptance and verified release signature.

@@ -131,4 +131,5 @@ def prepare(root):
             "source_attestation_verified": False,
             "production_account_ownership_verified": False,
             "production_mining_tested": False,
-            "automatic_production_apply": False, "release_decision": "HOLD"}
+            "automatic_production_apply": False, "production_operation_decision": "HOLD",
+            "technical_release_decision": "NOT_EVALUATED"}

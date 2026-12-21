@@ -342,4 +342,5 @@ def verify(root, node_env, cache, challenge, proofs, *, now=None):
             "tep_identity_certificate_and_key_possession_verified":True, "hbt_key_possession_verified":True,
             "scope":"under_independently_configured_local_trust",
             "external_evidence_independently_retrieved":False, "production_mining_tested":False,
-            "release_decision":"HOLD", "activation_authorized":False, "automatic_production_apply":False}
+            "production_operation_decision":"HOLD", "technical_release_decision":"NOT_EVALUATED",
+            "activation_authorized":False, "automatic_production_apply":False}

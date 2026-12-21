@@ -91,7 +91,9 @@ or mismatched registrations and incomplete captures. It writes one
 private legacy-contract snapshot.json without logging identifiers or
 credentials. The existing signed binding must still verify against the
 exact registration, license order, worker configuration and unchanged
-payout commitments. It returns HOLD even when source shape is accepted.
+payout commitments. It returns production_operation_decision=HOLD even when source shape is
+accepted, with technical_release_decision=NOT_EVALUATED. Private source
+collection does not gate technical software distribution.
 Do not place real files or receipts in Git, CI artifacts or chat.
 
 ## Missing independent production evidence
@@ -114,8 +116,9 @@ Do not place real files or receipts in Git, CI artifacts or chat.
 When those references are independently confirmed, execute issue, requests,
 and verify with the already existing private authorization verifier, per
 [R3-R4 readiness](R3-R4-AUTHORIZATION-RELEASE-READINESS.md). Review actual
-evidence and formal gate conditions; the private verifier's HOLD is not
-automatically promoted by a successful signature check.
+evidence and productive operation conditions; the private verifier's HOLD
+is not automatically promoted by a successful signature check. Technical
+distribution is independently evaluated without requiring these inputs.
 
 No live authority, membership, custody, payout or mining claim is made by
 source preparation or its synthetic CI tests. No acceptance-complete marker

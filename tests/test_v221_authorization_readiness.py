@@ -113,7 +113,8 @@ class Authorization(unittest.TestCase):
         self.assertTrue(r["tep_identity_certificate_and_key_possession_verified"])
         self.assertTrue(r["hbt_key_possession_verified"])
         self.assertTrue(r["pool_attestations_verified"])
-        self.assertEqual(r["release_decision"],"HOLD")
+        self.assertEqual(r["production_operation_decision"],"HOLD")
+        self.assertEqual(r["technical_release_decision"],"NOT_EVALUATED")
         self.assertFalse(r["automatic_production_apply"])
         self.assertFalse(r["external_evidence_independently_retrieved"])
         self.assertFalse(r["production_mining_tested"])
@@ -145,7 +146,8 @@ class Authorization(unittest.TestCase):
         self.assertEqual(req["tep"]["controller_statement"]["certificate_id"],self.certificate_id)
         atomic(proofs,message(self.proofs(c)))
         result=run("verify","--cache",CACHE,"--challenge",challenge,"--proofs",proofs)
-        self.assertIn(b'"release_decision":"HOLD"',result.stdout)
+        self.assertIn(b'"production_operation_decision":"HOLD"',result.stdout)
+        self.assertIn(b'"technical_release_decision":"NOT_EVALUATED"',result.stdout)
         run("verify","--cache",CACHE,"--challenge",challenge,"--proofs",proofs,code=1)
 
     def test_partial_or_wrong_pool_signatures_refused_then_valid_retry(self):
