@@ -96,6 +96,8 @@ fi
 NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$D/native" "${NATIVE_FLAGS[@]}")
 if [[ -n $NATIVE_LIBRARY_DIR ]]; then
     [[ $NATIVE_LIBRARY_DIR == "$D/native/extracted/usr/lib/x86_64-linux-gnu" ]] || exit 73
+    # Only public system-library sidecar bytes; no identities or host paths.
+    chmod -R a+rX "$D/native"
     echo V221_HM1_PRIVATE_HWLOC=PASS
 fi
 LAUNCHED=1
