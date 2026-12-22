@@ -145,7 +145,14 @@ def run(cache, enrollment_zip, root):
             shutil.copytree(ROOT/component, target/component)
         binary = target/'HashburstMiner/HashburstMiner'
         dependencies = subprocess.run(['/usr/bin/ldd', str(binary)], env=env, text=True,
-                                      capture_output=True, timeout=15, check=True)
+                                      capture_output=True, timeout=15, check=False)
+        if dependencies.returncode:
+            # Diagnostic of an official public binary on an ephemeral runner;
+            # output is library paths only, never workload/user credentials.
+            print('V221_HM1_LDD_EXIT='+str(dependencies.returncode),flush=True)
+            print('V221_HM1_LDD_STDOUT='+repr(dependencies.stdout[-4096:]),flush=True)
+            print('V221_HM1_LDD_STDERR='+repr(dependencies.stderr[-2048:]),flush=True)
+            raise RuntimeError('verified HM1 native runtime ldd failed')
         missing = [line.split()[0] for line in dependencies.stdout.splitlines() if '=> not found' in line]
         require(not missing, 'missing official HM1 native dependencies: '+','.join(missing))
         subprocess.run([str(binary),'--version'], env=env, cwd=target,
