@@ -92,6 +92,49 @@ class CanonicalTEPProcess(unittest.TestCase):
                 self.assertEqual(tep.continuity(), prior)
                 self.assertTrue(m.no_listener(port))
 
+    @unittest.skipUnless(os.environ.get("HB_TEP_OBSERVER_BUNDLE"), "published bundle required")
+    def test_generation_bound_process_and_tamper_rollback(self):
+        from lib import v221_tep_observer_release as release
+        import socket
+        import shutil
+        source = Path(os.environ["HB_TEP_OBSERVER_BUNDLE"])
+        evidence = (Path(__file__).parent / "evidence/tep-g7/public-evidence.json").resolve()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            generations = {}
+            for name in ("one", "two", "failed"):
+                generation = work / name
+                generation.mkdir()
+                shutil.copyfile(source, generation / release.BUNDLE)
+                release.stage_release(generation / release.BUNDLE, generation / "tep-observer")
+                generations[name] = generation
+            broken = generations["failed"] / "tep-observer/src/hashburst_tep/mainnet_observer.py"
+            broken.chmod(0o644)
+            broken.write_text("invalid candidate")
+            broken.chmod(0o444)
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            with patch.object(m, "WORK", work):
+                tep = m.TEPObserver(evidence, m.HISTORICAL_G7_PINS, work/"state", work,
+                                    port, generations["one"]/"tep-observer/src")
+                initial = tep.continuity()
+                journal = work/"journal"
+                journal.mkdir(mode=0o700)
+                life = Lifecycle(journal, [
+                    Role("tep-observer", (), lambda name: tep.staged_role(name, generations[name]))],
+                    tep.continuity)
+                with life.session():
+                    life.activate("one")
+                    life.activate("two")
+                    with self.assertRaisesRegex(ValueError, "stage bytes changed"):
+                        life.activate("failed")
+                    self.assertEqual(life.current, "two")
+                    self.assertTrue(life.health())
+                    self.assertEqual(tep.continuity(), initial)
+                self.assertTrue(m.no_listener(port))
+                self.assertEqual(tep.continuity(), initial)
+
     def test_real_observer_with_lifecycle_and_dependent_bind_fault(self):
         root = Path(os.environ["HB_TEP_OBSERVER_ROOT"]).resolve()
         evidence = Path(__file__).parent / "evidence/tep-g7/public-evidence.json"

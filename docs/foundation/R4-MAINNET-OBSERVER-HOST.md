@@ -59,3 +59,30 @@ stage on all outcomes; no cleanup of other hosts or services is authorized.
 
 Connected mainnet HVM, TEP live federation, and the complete Full Node host lifecycle remain separate gates. This
 increment does not authorize the One-Pass Release script or production apply.
+
+
+## Joint nine-role isolated acceptance
+
+Use the same signed HVM and historical TEP inputs together with the verified
+release cache and the pinned Node enrollment ZIP:
+```sh
+bash bin/hb-v221-mainnet-observer-host "$INSTALLER_SHA" \
+  /absolute/public-stage /absolute/hvm-source --joint \
+  /absolute/release-cache /absolute/HashBurst-Enrollment-0.2.0-dev3.zip
+```
+The joint switch uses one Lifecycle journal, the two real checkpoint observers
+and the seven previously exercised technical roles, including a separate
+legacy TEP testnet transport probe. A late WebApp bind conflict occurs after
+the other eight roles are healthy, making the graph recover the previous
+generation and verify all persistent state together. The same canonical TEP
+archive is verified and staged in every generation; no production wallet,
+worker credentials, payout configuration or host state is mounted.
+
+The `--with-observer` option on stage, prepare and bootstrap stages the
+published observer in the selected inactive generation, separate from the
+preserved transport. It rechecks archive and staged source bytes on selection
+and rollback; this option does not start host services.
+
+The joint acceptance is not a connected mainnet test, actual pool mining, a
+live federation, or a persistent production service deployment. It does not
+by itself authorize publication or the One-Pass Release script.

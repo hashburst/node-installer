@@ -19,7 +19,7 @@ def unpack(archive, dest):
             with t.extractfile(m) as src, out.open('xb') as f: shutil.copyfileobj(src,f)
             out.chmod(0o700 if m.mode & 0o111 else 0o600)
 
-def prepare(cache, target, install_node_runtime=False):
+def prepare(cache, target, install_node_runtime=False, with_observer=False):
     cache=pathlib.Path(cache); target=pathlib.Path(target)
     if target.exists() or target.is_symlink(): raise ValueError('target already exists')
     lock=json.loads((ROOT/'distribution/v221-artifact-lock.json').read_text())
@@ -60,7 +60,15 @@ def prepare(cache, target, install_node_runtime=False):
         if p.get('release')!=version or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
         if version == 'v0.2.2' and (p.get('predecessor') != 'v0.2.1' or p.get('r6h_decision') != 'PROMOTE' or p.get('publication_requires_verified_signature') is not True or p.get('distribution_scope') != 'TECHNICAL_DISTRIBUTION_ONLY' or p.get('stakeholder_operations_required_for_distribution') is not False):
             raise ValueError('successor policy mismatch')
-        (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
+        receipt={'activation_authorized':False,'assets':lock['assets']}
+        if with_observer:
+            from lib.v221_tep_observer_release import BUNDLE,stage_release,validate_staged
+            from lib.v221_ai1_release import read_file
+            archive=tree/BUNDLE
+            archive.write_bytes(read_file(cache/BUNDLE))
+            stage_release(archive,tree/'tep-observer')
+            receipt['tep_observer']=validate_staged(archive,tree/'tep-observer')
+        (tree/'PREPARED.json').write_text(json.dumps(receipt,indent=2))
         node_relative=policies[0].parent.parent.relative_to(tree)
         os.rename(tree,target)
     if install_node_runtime:
@@ -69,4 +77,4 @@ def prepare(cache, target, install_node_runtime=False):
     print('V221_NODE_PACKAGE_INSTALL=PASS' if install_node_runtime else 'V221_INACTIVE_COMPONENT_PREPARATION=PASS')
 if __name__=='__main__':
     os.umask(0o077)
-    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); p.add_argument('--with-observer',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime,a.with_observer)

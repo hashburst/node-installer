@@ -5,9 +5,18 @@ set -euo pipefail
 umask 077
 die() { echo "R4_MAINNET_HOST_HOLD=$*" >&2; exit 1; }
 [[ $(id -u) == 0 ]] || die 'root supervisor required'
-[[ $# == 3 || $# == 4 || $# == 5 ]] || die 'usage: SCRIPT EXPECTED_INSTALLER_SHA R6_STAGE HVM_SOURCE [--historical-g7 | TEP_EVIDENCE TEP_PINS]'
+[[ $# == 3 || $# == 4 || $# == 5 || $# == 6 ]] || die 'usage: SCRIPT EXPECTED_INSTALLER_SHA R6_STAGE HVM_SOURCE [--historical-g7 | TEP_EVIDENCE TEP_PINS | --joint CACHE ENROLLMENT_ZIP]'
 if [[ $# == 4 ]]; then
     [[ "$4" == --historical-g7 ]] || die 'unknown evidence mode'
+fi
+JOINT=0
+if [[ $# == 6 ]]; then
+    [[ "$4" == --joint ]] || die 'unknown joint acceptance mode'
+    CACHE=$(realpath "$5"); ENROLL=$(realpath "$6")
+    [[ -d "$CACHE" && -f "$ENROLL" && ! -L "$6" ]] || die 'invalid joint cache or enrollment archive'
+    [[ $(sha256sum "$ENROLL" | cut -d' ' -f1) == 9c6ba3434f5a14dee2bb7bdd8e1b6e87f44418a47e03a0437feda147521ccd73 ]] || die 'enrollment digest mismatch'
+    python3 -c 'import cryptography, pexpect' || die 'joint acceptance dependencies absent'
+    JOINT=1
 fi
 EXPECTED="$1"; STAGE="$2"; HVM_SRC="$3"
 [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]] || die 'invalid Installer SHA'
@@ -31,12 +40,19 @@ D="$(mktemp -d /opt/hb-v221-mainnet.XXXXXXXX)"
 chmod 0700 "$D"
 J="$D/root"
 echo "R4_MAINNET_PRIVATE_WORKDIR=$D"
-systemctl list-units --all --type=service --no-legend --plain --no-pager |
-  awk '$1 ~ /^(hashburst|hb-)/ && $1 ~ /\.service$/ {print $1}' | sort -u > "$D/existing.units"
+systemctl list-units --all --type=service,timer --no-legend --plain --no-pager |
+  awk '$1 ~ /^(hashburst|hb-)/ && $1 ~ /\.(service|timer)$/ {print $1}' | sort -u > "$D/existing.units"
 snapshot() {
     while IFS= read -r unit; do
         [[ -n "$unit" ]] || continue
-        systemctl show "$unit" --no-pager --property=Id,ActiveState,SubState,MainPID,InvocationID
+        # A periodic successful oneshot is expected to acquire a new
+        # invocation ID. Check its state, exit status, result and restarts;
+        # persistent daemons still require exactly the same invocation ID.
+        if [[ $(systemctl show "$unit" -p Type --value) == oneshot ]]; then
+            systemctl show "$unit" --no-pager --property=Id,Type,ActiveState,SubState,Result,ExecMainStatus,NRestarts,TriggeredBy
+        else
+            systemctl show "$unit" --no-pager --property=Id,ActiveState,SubState,MainPID,InvocationID
+        fi
     done < "$D/existing.units"
 }
 snapshot > "$D/before"
@@ -101,8 +117,8 @@ echo V221_HVM_IDENTITY_HELPER_SOURCE_BOUND=PASS
 
 # Independently admitted official release; public checkpoint evidence is
 # still required to start the observer. No live federation is authorized.
-if [[ $# == 4 || $# == 5 ]]; then
-    if [[ $# == 4 ]]; then
+if [[ $# == 4 || $# == 5 || $JOINT == 1 ]]; then
+    if [[ $# == 4 || $JOINT == 1 ]]; then
         EVIDENCE="$REPO/tests/evidence/tep-g7/public-evidence.json"
         PINS="$REPO/tests/evidence/tep-g7/pins.json"
         SCOPE=historical-g7
@@ -122,6 +138,48 @@ if [[ $# == 4 || $# == 5 ]]; then
     echo V221_TEP_CANONICAL_OBSERVER_RELEASE_BOUND=PASS
 fi
 
+ARGS=()
+NATIVE_ENV=()
+if [[ $JOINT == 1 ]]; then
+    # Stage only exact committed public source and known release assets.
+    # The canonical TEP observer above is already independently digest-bound.
+    git -C "$REPO" archive "$EXPECTED" | tar -xf - -C "$J/app/installer"
+    chmod -R a+rX,go-w "$J/app/installer"
+    install -d -m 0755 "$J/app/cache" "$J/opt"
+    python3 -B - "$REPO" "$CACHE" "$J/app/cache" <<'PYCODE'
+import json, sys, shutil
+from pathlib import Path
+src, cache, out = map(Path, sys.argv[1:])
+sys.path.insert(0, str(src))
+from lib.v221_node_signature import required_assets
+from lib.v221_hm1_release import ASSETS, SIDECARS
+from lib.v221_ai1_release import MANIFEST
+lock = json.loads((src / 'distribution/v221-artifact-lock.json').read_text())
+names = {x['asset'] for x in lock['assets']} | required_assets('v0.2.2') | ASSETS | SIDECARS | {MANIFEST, 'release-payload.json', 'release-payload.sig', 'hashburst-release-ed25519-public.pem'}
+for name in sorted(names):
+    p = cache / name
+    if p.is_symlink() or not p.is_file():
+        raise ValueError('missing or unsafe release asset: ' + name)
+    shutil.copyfile(p, out / name)
+PYCODE
+    install -m 0444 "$D/$TEP_ASSET" "$J/app/cache/$TEP_ASSET"
+    (cd "$REPO" && python3 -B bin/hb-v221-stage --cache "$J/app/cache" --with-observer)
+    chmod -R a+rX,go-w "$J/app/cache"
+    install -m 0444 "$ENROLL" "$J/app/enrollment.zip"
+    echo "9c6ba3434f5a14dee2bb7bdd8e1b6e87f44418a47e03a0437feda147521ccd73  $J/app/enrollment.zip" | sha256sum -c -
+    NATIVE_ROOT=$(mktemp -d "$J/opt/hb-v221-native.XXXXXXXX")
+    chmod 0755 "$NATIVE_ROOT"
+    MOUNT_OPTS=$(findmnt -no OPTIONS --target "$NATIVE_ROOT")
+    [[ ",$MOUNT_OPTS," != *,noexec,* ]] || die 'native library filesystem is noexec'
+    NATIVE_PATH=$(python3 -B "$REPO/lib/v221_hwloc_sidecar.py" --stage "$NATIVE_ROOT/native")
+    if [[ -n $NATIVE_PATH ]]; then
+        [[ $NATIVE_PATH == "$NATIVE_ROOT/native/extracted/usr/lib/x86_64-linux-gnu" ]] || die 'unexpected native library path'
+        chmod -R a+rX,go-w "$NATIVE_ROOT"
+        NATIVE_ENV=(--setenv="LD_LIBRARY_PATH=${NATIVE_PATH#"$J"}")
+    fi
+    ARGS=(--joint)
+fi
+
 # No write access outside the private root or to the host's network.
 # systemd is solely the namespace/process supervisor; no persistent unit file.
 UNIT="hb-v221-mainnet-acceptance-${D##*.}.service"
@@ -137,7 +195,8 @@ systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
   --property=NoNewPrivileges=yes --property=CapabilityBoundingSet= \
   --property=User=65534 --property=Group=65534 --property=UMask=0077 \
   --property=KillMode=control-group --property=TimeoutStopSec=60s \
-  --property=RuntimeMaxSec=1800 --property=TasksMax=256 \
+  --property=RuntimeMaxSec=1800 --property=TasksMax=256 --property=CPUQuota=200% --property=MemoryMax=4G \
   --setenv=HOME=/work --setenv=TMPDIR=/work --setenv=PYTHONDONTWRITEBYTECODE=1 \
   --setenv=PYTHONPATH=/app/installer:/app/tep/src \
-  /usr/bin/python3 -B -m lib.v221_mainnet_observer_lifecycle
+  --setenv=HB_LIFECYCLE_SANDBOX=1 "${NATIVE_ENV[@]}" \
+  /usr/bin/python3 -B -m lib.v221_mainnet_observer_lifecycle "${ARGS[@]}"

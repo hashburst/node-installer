@@ -202,8 +202,9 @@ def native_check(binary, config, log, provision=False):
 
 
 class HVMObserver:
-    def __init__(self):
+    def __init__(self, *, inject_bind_failure=True):
         self.counter = 0
+        self.inject_bind_failure = inject_bind_failure
         self.binaries = {name: APP / name / "hashburst-mainnet" for name in ("one", "two", "failed")}
         for binary in self.binaries.values():
             require(digest(binary) == HVM_RUNTIME_SHA and os.access(binary, os.X_OK),
@@ -239,7 +240,7 @@ class HVMObserver:
         self.counter += 1
         log = WORK / f"hvm-{generation}-{self.counter}.log"
         argv = [str(self.binaries[generation]), "-config", str(self.config)]
-        if generation == "failed":
+        if generation == "failed" and self.inject_bind_failure:
             with reserved_port(HVM_PORT):
                 with process(argv, log) as p:
                     try:
@@ -296,6 +297,59 @@ class TEPObserver:
             wait_health(check, p)
             yield check
         require(no_listener(self.port), "TEP listener survives stop")
+
+    @contextlib.contextmanager
+    def staged_role(self, generation, target):
+        from lib.v221_tep_observer_release import BUNDLE, validate_staged
+        target = Path(target)
+        validate_staged(target / BUNDLE, target / "tep-observer")
+        self.source = target / "tep-observer" / "src"
+        with self.role(generation) as probe:
+            yield probe
+
+
+class JointObservers:
+    """Concrete HVM and TEP adapters for the one-graph isolated host acceptance."""
+    def __init__(self):
+        private_environment()
+        require(read_json(APP / "tep" / "RELEASE.json") == {
+            "source_commit": TEP_RELEASE_SHA, "sha256": TEP_RELEASE_DIGEST,
+            "scope": "checkpoint-observer", "production_activation": False,
+            "live_federation_verified": False}, "TEP official release receipt mismatch")
+        t = read_json(APP / "tep-pins.json")
+        require(set(t) == {"evidence_sha256", "genesis_id", "checkpoint_id"},
+                "unexpected TEP pin fields")
+        pins = (t["evidence_sha256"], t["genesis_id"], t["checkpoint_id"])
+        require((APP / "tep-evidence-scope").read_text().strip() == "historical-g7"
+                and pins == HISTORICAL_G7_PINS, "joint acceptance requires admitted archived G7 evidence")
+        # A late WebApp bind conflict exercises rollback of every earlier
+        # role, rather than failing before the downstream roles start.
+        self.hvm = HVMObserver(inject_bind_failure=False)
+        self.tep = TEPObserver(APP / "tep-evidence.json", pins, WORK / "tep-state", WORK)
+        self.initial = self.continuity()
+
+    def roles(self, generations):
+        def observer_role(generation):
+            return self.tep.staged_role(generation, generations[generation])
+        return (Role("hvm-mainnet-observer", (), self.hvm.role),
+                Role("tep-canonical-checkpoint-observer", ("hvm-mainnet-observer",), observer_role))
+
+    def continuity(self):
+        return {"hvm": self.hvm.continuity(), "tep": self.tep.continuity()}
+
+    def final_check(self):
+        self.hvm.final_check()
+        require(self.continuity() == self.initial and no_listener(HVM_PORT) and no_listener(TEP_PORT),
+                "joint observer stop or state continuity failure")
+
+
+def run_joint():
+    from tests.v221_isolated_lifecycle import run as run_graph
+    observers = JointObservers()
+    root = WORK / "fullnode"
+    root.mkdir(mode=0o700)
+    run_graph(APP / "cache", APP / "enrollment.zip", root, observers=observers)
+    print("V221_ONE_PASS_RELEASE_AUTHORIZED=NO", flush=True)
 
 
 def run():
@@ -357,4 +411,13 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--joint", action="store_true")
+    args = parser.parse_args()
+    if args.joint:
+        # Run through the canonical module name so the graph's concrete type
+        # guard also succeeds when the entry point is invoked with python -m.
+        from lib.v221_mainnet_observer_lifecycle import run_joint as canonical_joint
+        canonical_joint()
+    else:
+        run()

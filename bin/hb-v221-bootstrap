@@ -46,8 +46,8 @@ def install_generation(generation, state):
     atomic(receipt_path,json.dumps(receipt,sort_keys=True).encode())
 
 
-def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=False,stage_fullnode_units=False):
-    if rollback and (install_node_runtime or stage_fullnode_units): raise ValueError("installation and rollback are separate operations")
+def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=False,stage_fullnode_units=False,with_observer=False):
+    if rollback and (install_node_runtime or stage_fullnode_units or with_observer): raise ValueError("installation and rollback are separate operations")
     if stage_fullnode_units:
         install_node_runtime=True
     if install_node_runtime: _require_root()
@@ -80,6 +80,11 @@ def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=
                 current=p/"node-runtime/current"
                 if runtime!=expected or not current.is_symlink() or current.resolve(strict=True)!=p/"node-runtime/releases"/version:
                     raise ValueError("invalid installed runtime binding")
+            observer=receipt.get("tep_observer")
+            if observer is not None:
+                from lib.v221_tep_observer_release import BUNDLE,validate_staged
+                if observer!=validate_staged(p/BUNDLE,p/"tep-observer"):
+                    raise ValueError("observer receipt mismatch")
             host=receipt.get("host_services")
             if host is not None:
                 if runtime is None or host.get("host_services_started") is not False:
@@ -105,8 +110,8 @@ def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=
             with tempfile.TemporaryDirectory(prefix="pending-",dir=root) as d:
                 target=pathlib.Path(d)/"prepared"
                 cmd=[sys.executable,str(ROOT/"bin/hb-v221-stage"),"--cache",str(cache)]
-                subprocess.run(cmd+(["--fetch"] if fetch else []),check=True)
-                subprocess.run([sys.executable,str(ROOT/"bin/hb-v221-prepare"),"--cache",str(cache),"--target",str(target)],check=True)
+                subprocess.run(cmd+(["--fetch"] if fetch else [])+(["--with-observer"] if with_observer else []),check=True)
+                subprocess.run([sys.executable,str(ROOT/"bin/hb-v221-prepare"),"--cache",str(cache),"--target",str(target)]+(["--with-observer"] if with_observer else []),check=True)
                 name="generation-"+pathlib.Path(d).name.removeprefix("pending-")
                 os.rename(target,root/name)
                 sync_dir(root)
@@ -123,6 +128,8 @@ def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=
                             "fullnode_operational_acceptance":"NOT_TESTED",
                         }
                         atomic(prepared_path,json.dumps(receipt,sort_keys=True).encode())
+                    if with_observer and "tep_observer" not in json.loads((root/name/"PREPARED.json").read_text()):
+                        raise ValueError("requested observer stage missing")
                     validate(name)
                 except Exception:
                     # No selection has been changed. Retain the immutable predecessor and state.
@@ -143,8 +150,9 @@ if __name__=="__main__":
     p.add_argument("--rollback",action="store_true")
     p.add_argument("--install-node-runtime",action="store_true",help="install signed executable into a private generation, no host service")
     p.add_argument("--stage-fullnode-units",action="store_true",help="install signed Node runtime and stage version-bound host units without systemd activation")
+    p.add_argument("--with-observer",action="store_true",help="stage canonical attested TEP observer, no activation")
     a=p.parse_args()
-    print(json.dumps(transaction(a.workspace,a.cache,a.fetch,a.rollback,a.install_node_runtime,a.stage_fullnode_units)))
+    print(json.dumps(transaction(a.workspace,a.cache,a.fetch,a.rollback,a.install_node_runtime,a.stage_fullnode_units,a.with_observer)))
     print("V221_HOST_UNITS_STAGED=PASS" if a.stage_fullnode_units else
           "V221_GENERATION_NODE_INSTALLATION=PASS" if a.install_node_runtime else
           "V221_INACTIVE_BOOTSTRAP_TRANSACTION=PASS")

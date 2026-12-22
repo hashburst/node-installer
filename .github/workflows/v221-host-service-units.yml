@@ -26,8 +26,8 @@ jobs:
       - name: Official signed components and staged generation
         run: |
           set -euo pipefail
-          python bin/hb-v221-stage --cache "$RUNNER_TEMP/units-cache" --fetch
-          python bin/hb-v221-prepare --cache "$RUNNER_TEMP/units-cache" --target "$RUNNER_TEMP/units-generation"
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/units-cache" --fetch --with-observer
+          python bin/hb-v221-prepare --cache "$RUNNER_TEMP/units-cache" --target "$RUNNER_TEMP/units-generation" --with-observer
           python -m lib.v221_host_units --generation "$RUNNER_TEMP/units-generation"
           test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-tep.service"
           test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-aggregator.service"
@@ -36,7 +36,7 @@ jobs:
       - name: Real signed Node install and versioned host units transactional rollback
         run: |
           set -euo pipefail
-          sudo "$(command -v python)" bin/hb-v221-bootstrap --workspace "$RUNNER_TEMP/real-fullnode-generations" --cache "$RUNNER_TEMP/units-cache" --stage-fullnode-units
+          sudo "$(command -v python)" bin/hb-v221-bootstrap --workspace "$RUNNER_TEMP/real-fullnode-generations" --cache "$RUNNER_TEMP/units-cache" --stage-fullnode-units --with-observer
           sudo python - "$RUNNER_TEMP/real-fullnode-generations" <<'PY'
           import json, pathlib, sys
           root=pathlib.Path(sys.argv[1])
@@ -44,6 +44,9 @@ jobs:
           assert current is not None
           receipt=json.loads((root/current/"PREPARED.json").read_text())
           assert receipt["node_runtime"]["release"]=="v0.2.2"
+          assert receipt["tep_observer"]["source_commit"]=="7fe17c1b9cf8ea0373496af3e75d0afcd53f5e81"
+          assert receipt["tep_observer"]["production_activation"] is False
+          assert (root/current/"tep-observer/src/hashburst_tep/mainnet_observer.py").is_file()
           assert receipt["host_services"]["host_services_started"] is False
           assert len(receipt["host_services"]["unit_sha256"])==5
           (root/"node-state/continuity-marker").write_bytes(b"persist-on-rollback")

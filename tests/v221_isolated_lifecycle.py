@@ -111,9 +111,14 @@ def process(argv, cwd, env, output=subprocess.DEVNULL):
             raise RuntimeError('runtime process group remains')
 
 
-def run(cache, enrollment_zip, root):
+def run(cache, enrollment_zip, root, *, observers=None):
     isolated()
     root = Path(root)
+    if observers is not None:
+        # Only the concrete, private HVM/TEP adapter from the joint host
+        # acceptance may extend this graph. No evidence marker from a mock.
+        from lib.v221_mainnet_observer_lifecycle import JointObservers
+        require(type(observers) is JointObservers, 'real joint observers required')
     env = dict(PATH='/usr/sbin:/usr/bin:/sbin:/bin', HOME=str(root), LANG='C.UTF-8',
                PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(root))
     # The privileged launcher may supply a verified APT hwloc library under
@@ -139,7 +144,7 @@ def run(cache, enrollment_zip, root):
     for name in ('one', 'two', 'failed'):
         target = root/name
         subprocess.run([sys.executable, '-B', str(ROOT/'bin/hb-v221-prepare'),
-                        '--cache', str(cache), '--target', str(target)],
+                        '--cache', str(cache), '--target', str(target)] + (['--with-observer'] if observers else []),
                        check=True, env=env, timeout=90)
         for component in ('hbfiles','aggregator'):
             shutil.copytree(ROOT/component, target/component)
@@ -333,12 +338,14 @@ def run(cache, enrollment_zip, root):
                     worker.join(5)
                     require(not worker.is_alive(), 'WebApp thread did not terminate')
 
-        roles = [Role('node',(),node_role), Role('tep-testnet',('node',),tep_role),
+        observer_roles = () if observers is None else observers.roles(generations)
+        node_dependencies = tuple(r.name for r in observer_roles)
+        roles = [*observer_roles, Role('node',node_dependencies,node_role), Role('tep-testnet',('node',),tep_role),
                  Role('hm1',('node',),hm1_role), Role('ai1-shadow',('hm1',),ai1_role),
                  Role('hb-files',(),files_role), Role('aggregator',('hb-files',),aggregator),
                  Role('webapp',('tep-testnet','aggregator'),web_role)]
         before = node.tree_snapshot(state)
-        def continuity():
+        def state_continuity():
             current = node.tree_snapshot(state)
             if current != before:
                 # Paths are generated solely by this isolated synthetic run.
@@ -346,7 +353,10 @@ def run(cache, enrollment_zip, root):
                 changed = sorted(k for k in current.keys() | before.keys() if current.get(k)!=before.get(k))
                 print("V221_DISPOSABLE_STATE_DIFF="+json.dumps(changed),flush=True)
             return current
-        journal = root/'journal'
+        def continuity():
+            return (state_continuity(), observers.continuity()) if observers else state_continuity()
+        baseline = continuity()
+        journal = root/'journal' 
         journal.mkdir(mode=0o700)
         with Lifecycle(journal,roles,continuity).session() as ctl:
             require(ctl.activate('one') and ctl.health(), 'generation one health')
@@ -360,15 +370,25 @@ def run(cache, enrollment_zip, root):
                 raise RuntimeError('occupied endpoint unexpectedly started')
             require(ctl.current=='two' and ctl.health(), 'prior generation not recovered')
             require(json.loads(ctl.journal.read_text())['state']=='ROLLED_BACK','rollback journal absent')
-            require(continuity()==before, 'persistent state changed')
-        require(continuity()==before,'state changed at stop')
+            require(continuity()==baseline, 'persistent state changed')
+        require(continuity()==baseline,'state changed at stop')
         require(all(node.tree_snapshot(p)==snapshots[g] for g,p in generations.items()), 'release generation changed')
         require(not first[2].is_set() and not second[1].is_set(), 'fixture route boundary violated')
-    print('V221_ISOLATED_SEVEN_ROLE_LIFECYCLE=PASS')
+    if observers is not None:
+        observers.final_check()
+        expected = ("hvm-mainnet-observer", "tep-canonical-checkpoint-observer",
+                    "node", "tep-testnet", "hm1", "ai1-shadow", "hb-files", "aggregator", "webapp")
+        require(tuple(r.name for r in roles) == expected, "complete nine-role graph required")
+        print('V221_ISOLATED_NINE_ROLE_LIFECYCLE=PASS')
+        print('V221_FULLNODE_ISOLATED_HOST_START_STOP_ROLLBACK=PASS')
+        print('V221_HVM_CONNECTED_MAINNET=NOT_TESTED')
+        print('V221_TEP_LIVE_FEDERATION=NOT_TESTED')
+    else:
+        print('V221_ISOLATED_SEVEN_ROLE_LIFECYCLE=PASS')
+        print('V221_HVM_SIGNED_MAINNET_LIFECYCLE=HOLD')
+        print('V221_CANONICAL_TEP_MAINNET_LIFECYCLE=HOLD')
     print('V221_SAME_RELEASE_GENERATION_CONTINUITY=PASS')
     print('V221_REAL_BIND_FAILURE_ROLLBACK=PASS')
-    print('V221_HVM_SIGNED_MAINNET_LIFECYCLE=HOLD')
-    print('V221_CANONICAL_TEP_MAINNET_LIFECYCLE=HOLD')
     print('V221_FULLNODE_HOST_LIFECYCLE_ACCEPTANCE=HOLD')
     print('PRODUCTION_ACTIVATION=NO')
 

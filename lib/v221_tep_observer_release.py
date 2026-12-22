@@ -84,6 +84,56 @@ def verify_release(bundle):
     return files
 
 
+def ensure_cached(cache, fetch=False):
+    """Acquire the pinned public archive without overwriting existing bytes."""
+    from urllib.request import urlopen
+    import tempfile
+    cache = Path(cache)
+    target = cache / BUNDLE
+    if not target.exists() and not target.is_symlink():
+        if not fetch:
+            raise FileNotFoundError(BUNDLE)
+        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as file:
+            tmp = Path(file.name)
+            try:
+                with urlopen(URL, timeout=60) as response:
+                    require(response.geturl().startswith("https://"), "observer download scheme")
+                    data = response.read(SIZE + 1)
+                require(len(data) == SIZE and sha(data) == DIGEST, "observer download mismatch")
+                file.write(data)
+                file.flush()
+                verify_release(tmp)
+                os.link(tmp, target)
+            finally:
+                tmp.unlink(missing_ok=True)
+    verify_release(target)
+    return target
+
+
+def stage_receipt():
+    return {"source_commit": SOURCE, "sha256": DIGEST,
+            "scope": "checkpoint-observer", "production_activation": False,
+            "live_federation_verified": False}
+
+
+def validate_staged(bundle, destination):
+    """Re-check staged sources against the pinned archive before selecting a generation."""
+    files = verify_release(bundle)
+    dest = Path(destination)
+    require(dest.is_dir() and not dest.is_symlink() and not dest.stat().st_mode & 0o222, "observer stage missing or writable")
+    expected = {name: data for name, data in files.items() if name.startswith("src/hashburst_tep/")}
+    expected["RELEASE.json"] = (json.dumps(stage_receipt(), sort_keys=True) + "\n").encode()
+    observed = {}
+    for p in dest.rglob("*"):
+        require(not p.is_symlink() and not p.stat().st_mode & 0o222, "observer stage symlink or writable entry")
+        if p.is_file():
+            observed[p.relative_to(dest).as_posix()] = read_file(p)
+        else:
+            require(p.is_dir(), "observer stage nonregular entry")
+    require(observed == expected, "observer stage bytes changed")
+    return stage_receipt()
+
+
 def stage_release(bundle, destination):
     """Populate an absent destination with exact verified source, never run it."""
     files = verify_release(bundle)
@@ -104,9 +154,7 @@ def stage_release(bundle, destination):
             with out.open("xb") as f:
                 f.write(data)
             out.chmod(0o444)
-        receipt = {"source_commit": SOURCE, "sha256": DIGEST,
-                   "scope": "checkpoint-observer", "production_activation": False,
-                   "live_federation_verified": False}
+        receipt = stage_receipt()
         (dest / "RELEASE.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
         (dest / "RELEASE.json").chmod(0o444)
         for directory in sorted((p for p in dest.rglob("*") if p.is_dir()), reverse=True):

@@ -46,7 +46,7 @@ class ObserverReleaseTests(unittest.TestCase):
         path = Path(os.environ["HB_TEP_OBSERVER_BUNDLE"])
         self.assertIn("src/hashburst_tep/mainnet_observer.py", observer.verify_release(path))
         with tempfile.TemporaryDirectory() as d:
-            tamper = Path(d) / observer.BUNDLE
+            tamper = Path(d) / "tampered.tar.gz"
             tamper.write_bytes(path.read_bytes() + b"X")
             with self.assertRaises(ValueError):
                 observer.verify_release(tamper)
@@ -58,6 +58,17 @@ class ObserverReleaseTests(unittest.TestCase):
                         if k.startswith("src/hashburst_tep/") and k.endswith(".py")}
             self.assertEqual(actual, expected)
             self.assertFalse(dest.stat().st_mode & 0o222)
+            self.assertEqual(observer.validate_staged(path, dest), observer.stage_receipt())
+            cached = Path(d) / observer.BUNDLE
+            cached.write_bytes(path.read_bytes())
+            self.assertEqual(observer.ensure_cached(Path(d)), cached)
+            changed = dest / "src/hashburst_tep/mainnet_observer.py"
+            changed.chmod(0o644)
+            changed.write_bytes(b"tamper")
+            with self.assertRaises(ValueError):
+                observer.validate_staged(path, dest)
+            changed.write_bytes(expected["src/hashburst_tep/mainnet_observer.py"])
+            changed.chmod(0o444)
             with self.assertRaisesRegex(ValueError, "stage already exists"):
                 observer.stage_release(path, dest)
             with self.assertRaises(ValueError):

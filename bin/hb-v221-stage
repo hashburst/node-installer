@@ -6,7 +6,7 @@ def verify(path, expected):
     with path.open('rb') as f:
         if hashlib.file_digest(f,'sha256').hexdigest()!=expected:
             raise ValueError('artifact digest mismatch: '+path.name)
-def stage(cache, fetch=False):
+def stage(cache, fetch=False, with_observer=False):
     cache=pathlib.Path(cache)
     cache.mkdir(mode=0o700,parents=True,exist_ok=True)
     assets=json.loads(LOCK.read_text())['assets']
@@ -99,6 +99,12 @@ def stage(cache, fetch=False):
                     f.write(data); f.flush(); verify(tmp,component['manifest_sha256']); os.link(tmp,p)
                 finally: tmp.unlink(missing_ok=True)
         verify_release(cache)
+    if with_observer:
+        import sys
+        sys.path.insert(0,str(ROOT))
+        from lib.v221_tep_observer_release import ensure_cached
+        ensure_cached(cache, fetch)
+        print('V221_TEP_OBSERVER_OFFICIAL_RELEASE_BYTES=PASS')
     print('V221_ARTIFACT_DIGESTS=PASS')
 if __name__=='__main__':
-    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--fetch',action='store_true'); a=p.parse_args(); stage(a.cache,a.fetch)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--fetch',action='store_true'); p.add_argument('--with-observer',action='store_true'); a=p.parse_args(); stage(a.cache,a.fetch,a.with_observer)
