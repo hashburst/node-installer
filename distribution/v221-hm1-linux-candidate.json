@@ -7,6 +7,6 @@
   "workflow_sha": "cb134e2284fa5a649ff3686ebaeab074fb85a2bc",
   "workflow_run": 50928429999,
   "ci_zip_sha256": "70b5efef488421bff7d748b412dfa38fd1880b24e1a3d210a563a72edbb776c1",
-  "state": "ci_verified_unsigned_candidate",
+  "state": "signed_release_published",
   "production_activation_authorized": false
 }
