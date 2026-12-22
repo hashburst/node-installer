@@ -40,6 +40,10 @@ def entries(root, commit):
         metadata, raw_path = row.split(b"\t", 1)
         mode, kind, oid = metadata.decode().split()
         path = raw_path.decode("utf-8")
+        if path.startswith("archive/"):
+            # Versioned historical binaries remain in Git but are not duplicated
+            # into the current release artifact.
+            continue
         parts = PurePosixPath(path)
         if (kind != "blob" or mode not in ("100644", "100755")
                 or parts.is_absolute() or ".." in parts.parts or "\\" in path
@@ -47,7 +51,7 @@ def entries(root, commit):
             raise ValueError("unsupported Git tree entry: " + path)
         data = git(root, "cat-file", "blob", oid)
         total += len(data)
-        if len(data) > 16 * 1024 * 1024 or total > 256 * 1024 * 1024:
+        if len(data) > 64 * 1024 * 1024 or total > 128 * 1024 * 1024:
             raise ValueError("release size boundary")
         inventory.append((path, mode, data))
     if not inventory:
