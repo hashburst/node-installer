@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from tools.build_v221_release import build, ARCHIVE
+from lib.v221_release_builder import build, ARCHIVE
 
 class Builder(unittest.TestCase):
     def test_exact_byte_reproducibility_and_refusals(self):

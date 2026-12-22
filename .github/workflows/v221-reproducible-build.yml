@@ -2,7 +2,7 @@ name: v2.2.1 reproducible technical distribution candidate
 on:
   push:
     paths:
-      - 'tools/build_v221_release.py'
+      - 'lib/v221_release_builder.py'
       - 'tests/test_v221_release_builder.py'
       - 'distribution/**'
       - '.github/workflows/v221-reproducible-build.yml'
@@ -27,8 +27,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/one-parent" "$RUNNER_TEMP/two-parent"
-          python -B tools/build_v221_release.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/one-parent/release"
-          python -B tools/build_v221_release.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/two-parent/release"
+          python -B lib/v221_release_builder.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/one-parent/release"
+          python -B lib/v221_release_builder.py --commit "$(git rev-parse HEAD)" --out "$RUNNER_TEMP/two-parent/release"
           diff -r "$RUNNER_TEMP/one-parent/release" "$RUNNER_TEMP/two-parent/release"
           (cd "$RUNNER_TEMP/one-parent/release" && sha256sum -c SHA256SUMS)
           python -m compileall -q lib tools tests
