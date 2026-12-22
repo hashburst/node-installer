@@ -1,0 +1,31 @@
+name: v2.2.1 verified full-node software composition
+on:
+  push:
+    paths:
+      - 'lib/v221_fullnode_composition.py'
+      - 'tests/test_v221_fullnode_composition.py'
+      - 'distribution/**'
+      - '.github/workflows/v221-fullnode-composition.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  eight-role:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit contract and negative state tests
+        run: python -m unittest -v tests.test_v221_fullnode_composition
+      - name: Acquire and check five signed release archives
+        run: |
+          set -euo pipefail
+          python -m pip install cryptography==50.0.2
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/fullnode-cache" --fetch
+          python bin/hb-v221-prepare --cache "$RUNNER_TEMP/fullnode-cache" --target "$RUNNER_TEMP/fullnode-prepared"
+          python -m lib.v221_fullnode_composition --prepared "$RUNNER_TEMP/fullnode-prepared"

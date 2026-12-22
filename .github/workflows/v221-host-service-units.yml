@@ -1,0 +1,64 @@
+name: v2.2.1 version-bound host service unit staging
+on:
+  push:
+    paths:
+      - 'lib/v221_host_units.py'
+      - 'tests/test_v221_host_units.py'
+      - '.github/workflows/v221-host-service-units.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install bootstrap verifier dependency
+        run: python -m pip install cryptography==50.0.2
+      - name: Static service unit and negative state tests
+        run: python -m unittest -v tests.test_v221_host_units tests.test_v221_host_bootstrap
+      - name: Official signed components and staged generation
+        run: |
+          set -euo pipefail
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/units-cache" --fetch --with-observer
+          python bin/hb-v221-prepare --cache "$RUNNER_TEMP/units-cache" --target "$RUNNER_TEMP/units-generation" --with-observer
+          python -m lib.v221_host_units --generation "$RUNNER_TEMP/units-generation"
+          test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-tep.service"
+          test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-aggregator.service"
+          echo V221_VERSION_BOUND_HOST_UNITS=PASS
+          echo V221_FULLNODE_HOST_START_STOP_ROLLBACK=NOT_TESTED
+      - name: Real signed Node install and versioned host units transactional rollback
+        run: |
+          set -euo pipefail
+          sudo "$(command -v python)" bin/hb-v221-bootstrap --workspace "$RUNNER_TEMP/real-fullnode-generations" --cache "$RUNNER_TEMP/units-cache" --stage-fullnode-units --with-observer
+          sudo python - "$RUNNER_TEMP/real-fullnode-generations" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          current=json.loads((root/"selection.json").read_text())["current"]
+          assert current is not None
+          receipt=json.loads((root/current/"PREPARED.json").read_text())
+          assert receipt["node_runtime"]["release"]=="v0.2.2"
+          assert receipt["tep_observer"]["source_commit"]=="7fe17c1b9cf8ea0373496af3e75d0afcd53f5e81"
+          assert receipt["tep_observer"]["production_activation"] is False
+          assert (root/current/"tep-observer/src/hashburst_tep/mainnet_observer.py").is_file()
+          assert receipt["host_services"]["host_services_started"] is False
+          assert len(receipt["host_services"]["unit_sha256"])==5
+          (root/"node-state/continuity-marker").write_bytes(b"persist-on-rollback")
+          print("V221_GENERATION_SIGNED_NODE_AND_UNITS=PASS")
+          PY
+          sudo "$(command -v python)" bin/hb-v221-bootstrap --workspace "$RUNNER_TEMP/real-fullnode-generations" --rollback
+          sudo python - "$RUNNER_TEMP/real-fullnode-generations" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          assert json.loads((root/"selection.json").read_text())["current"] is None
+          assert (root/"node-state/continuity-marker").read_bytes()==b"persist-on-rollback"
+          print("V221_STAGED_UNIT_SELECTION_ROLLBACK=PASS")
+          PY
+          echo V221_HOST_SYSTEMD_DAEMONS_STARTED=NO
+

@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Privileged launcher only: the actual component processes have no privileges.
+# Usage: bash bin/hb-v221-isolated-lifecycle EXPECTED_SHA CACHE ENROLLMENT_ZIP [--host-180]
+set -euo pipefail
+umask 077
+[[ $# == 3 || ( $# == 4 && ( $4 == --host-180 || $4 == --verify-private-hwloc ) ) ]] || exit 64
+[[ $EUID == 0 ]] || { echo LIFECYCLE_LAUNCHER_ROOT_REQUIRED; exit 64; }
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+SHA=$1; CACHE=$(realpath "$2"); ENROLL=$(realpath "$3")
+PYTHON=${HB_LIFECYCLE_PYTHON:-$(command -v python3)}
+[[ $PYTHON == /* && -x $PYTHON ]] || exit 64
+[[ $SHA =~ ^[0-9a-f]{40}$ ]] || exit 64
+# Avoid running a changed checkout under root. Git archive below includes only committed bytes.
+git -c safe.directory="$ROOT" -C "$ROOT" rev-parse HEAD | grep -Fxq "$SHA"
+[[ -z $(git --no-optional-locks -c safe.directory="$ROOT" -C "$ROOT" status --porcelain --untracked-files=all) ]]
+[[ -d $CACHE && -f $ENROLL && ! -L $ENROLL ]]
+[[ $(sha256sum "$ENROLL" | cut -d' ' -f1) == 9c6ba3434f5a14dee2bb7bdd8e1b6e87f44418a47e03a0437feda147521ccd73 ]]
+"$PYTHON" -c 'import cryptography, pexpect'
+# Do not operate if systemd is absent or the target hostname is unexpected.
+systemctl show --property=Version --value >/dev/null
+if [[ $# == 4 && $4 == --host-180 ]]; then
+    [[ $(hostname -s) == mlmultiservices ]] || exit 64
+fi
+D=$(mktemp -d /run/hb-v221-lifecycle.XXXXXXXX)
+UNIT=hb-v221-isolated-$(basename "$D" | cut -d. -f2)
+BEFORE=$D/before; AFTER=$D/after
+[[ $(systemctl show "$UNIT.service" -p LoadState --value) == not-found ]] || exit 64
+LAUNCHED=0
+NATIVE_ROOT=""
+snapshot() {
+    local unit
+    # Compare pre-existing active HashBurst units and their invocation IDs.
+    # No service configuration, environment, keys or application data read.
+    systemctl list-units 'hashburst-*' --type=service,timer --state=active --plain --no-legend --no-pager | awk '{print $1}' | sort | while read -r unit; do
+        [[ $unit != "$UNIT.service" ]] || continue
+        printf '%s\n' "$unit"
+        systemctl show "$unit" -p ActiveState -p SubState -p MainPID -p InvocationID
+    done
+}
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    set +e
+    if [[ $LAUNCHED == 1 ]]; then
+        if systemctl is-active --quiet "$UNIT.service"; then systemctl stop "$UNIT.service" || rc=2; fi
+        if [[ $rc != 0 ]]; then
+            echo "V221_TRANSIENT_UNIT_EXIT=$rc"
+            journalctl -u "$UNIT.service" --no-pager -o cat -n 40 \
+                --grep="Failed (to set up mount|at step|to mount|to set up namespace)|status=226/NAMESPACE|Failed to set up user" || true
+        fi
+    fi
+    if [[ -f $BEFORE ]]; then
+        snapshot > "$AFTER" && cmp -s "$BEFORE" "$AFTER"
+        if [[ $? == 0 ]]; then echo V221_PREEXISTING_HASHBURST_SYSTEMD_CONTINUITY=PASS; else echo V221_PREEXISTING_HASHBURST_SYSTEMD_CONTINUITY=HOLD; rc=2; fi
+    fi
+    # Only the newly allocated sidecar directory is removed. Never clean
+    # arbitrary /opt paths, even if an earlier stage fails.
+    if [[ -n $NATIVE_ROOT && $NATIVE_ROOT == /opt/hb-v221-native.* && -d $NATIVE_ROOT && ! -L $NATIVE_ROOT ]]; then
+        rm -rf -- "$NATIVE_ROOT" || rc=2
+    fi
+    # Only the fresh private launcher input directory is removed.
+    rm -rf -- "$D"
+    exit "$rc"
+}
+trap cleanup EXIT
+snapshot > "$BEFORE"
+if [[ $# == 4 && $4 == --host-180 ]]; then
+    for u in hashburst-control-ssh-agent.service hashburst-emulator.service hashburst-k325t.service hashburst-pcb-cluster-pcbas.timer; do
+        grep -Fxq "$u" "$BEFORE" || { echo V221_HOST_BASELINE=HOLD; exit 2; }
+    done
+fi
+mkdir "$D/src" "$D/cache"
+git -c safe.directory="$ROOT" -C "$ROOT" archive "$SHA" | tar -xf - -C "$D/src"
+# Copy only release artifacts checked by the existing verifier, not operator files.
+"$PYTHON" - "$D/src" "$CACHE" "$D/cache" <<'PY'
+import json,sys,shutil
+from pathlib import Path
+src, cache, out = map(Path,sys.argv[1:]); sys.path.insert(0,str(src))
+from lib.v221_node_signature import required_assets
+from lib.v221_hm1_release import ASSETS,SIDECARS
+from lib.v221_ai1_release import MANIFEST
+lock=json.loads((src/'distribution/v221-artifact-lock.json').read_text())
+names={x['asset'] for x in lock['assets']} | required_assets('v0.2.2') | ASSETS | SIDECARS | {MANIFEST,'release-payload.json','release-payload.sig','hashburst-release-ed25519-public.pem'}
+for n in names:
+    p=cache/n
+    if p.is_symlink() or not p.is_file(): raise ValueError('missing or unsafe release asset: '+n)
+    shutil.copyfile(p,out/n)
+PY
+cp -- "$ENROLL" "$D/enrollment.zip"
+chmod -R a+rX "$D/src" "$D/cache"
+chmod 644 "$D/enrollment.zip"
+chmod 755 "$D" "$D/src" "$D/cache"
+# PrivateNetwork creates loopback only; ProtectSystem/read-only + private tmp
+# blocks host mutations; DynamicUser prevents access to root-only files/keys.
+# No host systemd, Docker or D-Bus control socket is exposed to components.
+# Stage hwloc only when absent, from APT's existing signed index. No host
+# package installation and no service restart. Environment applies to transient unit.
+NATIVE_FLAGS=()
+if [[ $# == 4 && $4 == --verify-private-hwloc ]]; then
+    NATIVE_FLAGS=(--force-private)
+fi
+# /run is noexec on some hardened hosts. Native ELF libraries must be
+# mapped from an executable filesystem, while the service still sees them
+# read-only. This is a new, ephemeral root-owned /opt directory, never an
+# installed package or a modification of an existing HashBurst tree.
+NATIVE_ROOT=$(mktemp -d /opt/hb-v221-native.XXXXXXXX)
+chmod 755 "$NATIVE_ROOT"
+# Refuse an executable sidecar under noexec (rather than weakening mount policy).
+MOUNT_OPTS=$(findmnt -no OPTIONS --target "$NATIVE_ROOT")
+if [[ ",$MOUNT_OPTS," == *,noexec,* ]]; then
+    echo V221_NATIVE_LIBRARY_EXEC_MOUNT=HOLD
+    exit 73
+fi
+NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$NATIVE_ROOT/native" "${NATIVE_FLAGS[@]}")
+if [[ -n $NATIVE_LIBRARY_DIR ]]; then
+    [[ $NATIVE_LIBRARY_DIR == "$NATIVE_ROOT/native/extracted/usr/lib/x86_64-linux-gnu" ]] || exit 73
+    # Only public system-library sidecar bytes; no identities or host paths.
+    chmod -R a+rX "$NATIVE_ROOT/native"
+    echo V221_HM1_PRIVATE_HWLOC=PASS
+else
+    rmdir "$NATIVE_ROOT"
+    NATIVE_ROOT=""
+fi
+LAUNCHED=1
+systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
+    -p DynamicUser=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p PrivateDevices=yes \
+    -p ProtectSystem=strict -p ProtectHome=yes -p NoNewPrivileges=yes \
+    -p "ReadOnlyPaths=/etc /var/lib /usr $D/src $D/cache $D/enrollment.zip ${NATIVE_ROOT:+$NATIVE_ROOT}" \
+    -p CapabilityBoundingSet= -p RestrictNamespaces=yes \
+    -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes \
+    -p 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK' \
+    -p 'InaccessiblePaths=-/run/docker.sock -/run/systemd/private -/run/dbus/system_bus_socket -/etc/hashburst -/etc/hashburst-release -/etc/hashburst-control -/etc/hashburst-deployment-agent -/var/lib/hashburst -/var/lib/hashburst-actions -/var/lib/hashburst-deployment-agent -/opt/hashburst -/opt/hashburst-production-control -/opt/hashburst-poc-v2 -/opt/hashburst-toolchains' \
+    -p RuntimeMaxSec=540 -p TimeoutStopSec=15 -p KillMode=control-group \
+    -p CPUQuota=200% -p MemoryMax=2500M -p TasksMax=128 \
+    -p "WorkingDirectory=$D/src" --setenv=HB_LIFECYCLE_SANDBOX=1 \
+    --setenv="LD_LIBRARY_PATH=$NATIVE_LIBRARY_DIR" \
+    "$PYTHON" -B -m tests.v221_isolated_lifecycle --cache "$D/cache" --enrollment-zip "$D/enrollment.zip"

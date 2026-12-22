@@ -1,0 +1,26 @@
+name: v2.2.1 private technical distribution gate
+on:
+  pull_request:
+  push:
+    paths:
+      - 'lib/v221_technical_release.py'
+      - 'distribution/V221-FULLNODE-TECHNICAL-ACCEPTANCE.json'
+      - 'tests/test_v221_technical_release.py'
+      - '.github/workflows/v221-technical-distribution-gate.yml'
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -B -m unittest -v tests.test_v221_technical_release
+          python -B -m lib.v221_technical_release --commit "$(git rev-parse HEAD)"

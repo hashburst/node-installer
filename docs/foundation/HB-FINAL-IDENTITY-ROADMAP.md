@@ -23,4 +23,4 @@ Update canonical architecture and technical documentation IT/EN, deployment/oper
 
 ## Gates
 HIK_ENCRYPTED_EXPORT, HIK_CROSS_PLATFORM_IMPORT, HIK_PRIVATE_KEY_BOUNDARY, HIK_BACKUP_RESTORE, FOUNDATION_CHALLENGE_AUTH, FOUNDATION_STAKEHOLDER_CERTIFICATE, FOUNDATION_LEGACY_FREE_ENROLLMENT, ENROLLMENT_WIZARD_IT_EN, ENROLLMENT_FORENSIC_EVIDENCE, ENROLLMENT_HVM_ANCHOR, LEGACY_CREDENTIAL_REVOCATION.
-No gate is asserted by this document. Keep signing, .151 deployment and cleanup blocked until respective acceptance and authorization. No additional .180 diagnostics.
+No gate is asserted by this document. The technical distribution scope is independent of individual stakeholder onboarding, live authority references and Foundation governance/terms. Those user-operated capabilities require their applicable checks before activation; no such evidence is required merely to build and distribute verified software. Keep official signing, deployment and cleanup blocked until their own technical/evidence/authorization gates. No additional signing-host diagnostics.

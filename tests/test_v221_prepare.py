@@ -29,7 +29,7 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d)
             (root/'distribution').mkdir()
-            lock={'activation_authorized':False,'assets':[{'repository':'hashburst/node','asset':'HashBurst-Node-v0.2.1.tar.gz','sha256':'a'*64}]}
+            lock={'activation_authorized':False,'assets':[{'repository':'hashburst/node','asset':'HashBurst-Node-v0.2.1.tar.gz','tag':'v0.2.1','sha256':'a'*64}]}
             path=root/'distribution/v221-artifact-lock.json'
             path.write_text(json.dumps(lock))
             with patch.object(m,'ROOT',root):
@@ -40,7 +40,7 @@ class Tests(unittest.TestCase):
                 with patch('lib.v221_node_signature.verify',return_value={'assets':{'HashBurst-Node-v0.2.1.tar.gz':'c'*64}}) as verify:
                     with self.assertRaisesRegex(ValueError,'signed digest mismatch'):
                         m.prepare(root,root/'target')
-                    verify.assert_called_once_with(root,'b'*40)
+                    verify.assert_called_once_with(root,'b'*40,'v0.2.1')
                 self.assertFalse((root/'target').exists())
     def test_real_signature_and_tamper(self):
         import hashlib, json, sys
@@ -62,7 +62,7 @@ class Tests(unittest.TestCase):
                 (cache/n).write_text('{}')
             assets={n:hashlib.sha256((cache/n).read_bytes()).hexdigest() for n in verifier.REQUIRED}
             commit='b'*40
-            lock=dict(activation_authorized=False,assets=[dict(repository='hashburst/node',asset=name,sha256=assets[name],source_commit=commit)])
+            lock=dict(activation_authorized=False,assets=[dict(repository='hashburst/node',asset=name,tag='v0.2.1',sha256=assets[name],source_commit=commit)])
             (root/'distribution/v221-artifact-lock.json').write_text(json.dumps(lock))
             key=Ed25519PrivateKey.generate()
             pub=key.public_key()
@@ -75,7 +75,8 @@ class Tests(unittest.TestCase):
                 m.prepare(cache,root/'target')
                 self.assertTrue((root/'target/PREPARED.json').is_file())
                 from lib import v221_node_runtime
-                def fail_after_prepare(source, runtime, state):
+                def fail_after_prepare(source, runtime, state, version):
+                    self.assertEqual(version,"v0.2.1")
                     self.assertTrue((root/'failed-install/PREPARED.json').is_file())
                     self.assertEqual(source,root/'failed-install/node/HashBurst-Node-v0.2.1')
                     self.assertTrue((source/'release/production-policy-v0.2.1.json').is_file())

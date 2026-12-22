@@ -1,0 +1,49 @@
+name: v2.2.1 HVM observer and canonical TEP lifecycle contracts
+on:
+  pull_request:
+  push:
+    paths:
+      - 'lib/v221_mainnet_observer_lifecycle.py'
+      - 'lib/v221_tep_g7_evidence.py'
+      - 'lib/v221_tep_observer_release.py'
+      - 'distribution/v221-artifact-lock.json'
+      - 'tests/test_v221_tep_observer_release.py'
+      - 'tests/evidence/tep-g7/**'
+      - 'bin/hb-v221-mainnet-observer-host'
+      - 'tests/test_v221_mainnet_observer_lifecycle.py'
+      - '.github/workflows/v221-mainnet-observer-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: installer
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify published observer and exercise its real process
+        working-directory: installer
+        run: |
+          set -euo pipefail
+          python -m pip install cryptography==50.0.2
+          bash -n bin/hb-v221-mainnet-observer-host
+          export HB_TEP_OBSERVER_BUNDLE="$RUNNER_TEMP/tep-v1.0.1-mainnet-observer-bundle.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --connect-timeout 15 --max-time 120 --max-filesize 40878 \
+            https://github.com/hashburst/tep/releases/download/v1.0.1-mainnet-observer/tep-v1.0.1-mainnet-observer-bundle.tar.gz \
+            -o "$HB_TEP_OBSERVER_BUNDLE"
+          export HB_TEP_OBSERVER_ROOT="$RUNNER_TEMP/tep-observer-verified"
+          python -m lib.v221_tep_observer_release "$HB_TEP_OBSERVER_BUNDLE" --stage "$HB_TEP_OBSERVER_ROOT"
+          export PYTHONPATH="$PWD:$HB_TEP_OBSERVER_ROOT/src"
+          python -m unittest -v tests.test_v221_mainnet_observer_lifecycle tests.test_v221_tep_observer_release
+          echo V221_CANONICAL_TEP_PUBLISHED_OBSERVER_PROCESS=PASS
+          echo V221_TEP_HISTORICAL_G7_ARTIFACT_AND_CHECKPOINT_LIFECYCLE=PASS
+          echo V221_HVM_SIGNED_MAINNET_HOST_LIFECYCLE=NOT_TESTED
+          echo V221_TEP_LIVE_FEDERATION=NOT_TESTED
+          echo V221_ONE_PASS_RELEASE_AUTHORIZED=NO

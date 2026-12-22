@@ -29,3 +29,44 @@ def provision(root, target, intent, signature, trusted_public, *, policy, report
                             credential_ref=binding, algorithms=policy["algorithms"])
     return apply(root,target,intent,signature,trusted_public,policy["worker"],
                  render,restart,observe,now)
+
+
+def provision_hm1(root, target, intent, signature, trusted_public, *, policy, report,
+                  runtime, now=None):
+    """Explicit native HM1 route update; no automatic AI1 apply or restart."""
+    import time
+    from lib.hm1_adapter import preflight, read_config, render_config
+
+    runtime.bind()
+
+    def reload():
+        # HM1 notices ConfigTransaction's atomic write. The same callback
+        # verifies actual runtime state for apply, rollback and crash recovery.
+        runtime.acknowledge(root, target)
+
+    if recover(root, target, reload):
+        raise RuntimeError("interrupted HM1 configuration reconciled; fresh authorization required")
+
+    plan = None
+
+    def render(old, signed):
+        nonlocal plan
+        # Called under the existing provisioning lock, after signed intent
+        # verification and durable sequence consumption.
+        if old != read_config(root, target):
+            raise ValueError("HM1 configuration changed")
+        plan = preflight(old, policy=policy, report=report, now=now)
+        new = render_config(old, signed, plan)
+        runtime.acknowledge(root, target)  # healthy rollback baseline
+        return new
+
+    def observe():
+        config = read_config(root, target)
+        advisory = candidate(report, worker_digest=policy["worker_digest"])
+        result = runtime.sample(config)
+        return dict(worker=policy["worker"], pool=plan["pool"], algorithm=result["algorithm"],
+                    healthy=advisory is not None and result["healthy"] and result["endpoint"] == plan["endpoint"]
+                    and int(time.time()) < intent["expires"], sampled=result["sampled"])
+
+    return apply(root, target, intent, signature, trusted_public, policy["worker"],
+                 render, reload, observe, now)

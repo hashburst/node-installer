@@ -1,0 +1,39 @@
+name: v2.2.1 TEP official isolated runtime
+on:
+  push:
+    paths:
+      - 'lib/v221_tep_runtime.py'
+      - 'bin/hb-v221-tep-probe'
+      - 'bin/hb-v221-stage'
+      - 'bin/hb-v221-prepare'
+      - 'lib/v221_node_signature.py'
+      - 'lib/v221_ai1_release.py'
+      - 'lib/v221_legacy_contract.py'
+      - 'distribution/**'
+      - 'tests/test_v221_tep_runtime.py'
+      - '.github/workflows/v221-tep-runtime.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire locked component artifacts
+        run: |
+          set -euo pipefail
+          python -m pip install cryptography==50.0.2
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/tep-cache" --fetch
+      - name: Official inventory and negative boundaries
+        run: HB_TEP_RELEASE_CACHE="$RUNNER_TEMP/tep-cache" python -m unittest -v tests.test_v221_tep_runtime
+      - name: Official bundled peer signed challenge and restart continuity
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -ec 'ip link set lo up; exec runuser -u "$1" -- "$2" bin/hb-v221-tep-probe --cache "$3" --isolated-probe' _ "$(id -un)" "$(command -v python)" "$RUNNER_TEMP/tep-cache"

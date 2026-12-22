@@ -19,7 +19,7 @@ def unpack(archive, dest):
             with t.extractfile(m) as src, out.open('xb') as f: shutil.copyfileobj(src,f)
             out.chmod(0o700 if m.mode & 0o111 else 0o600)
 
-def prepare(cache, target, install_node_runtime=False):
+def prepare(cache, target, install_node_runtime=False, with_observer=False):
     cache=pathlib.Path(cache); target=pathlib.Path(target)
     if target.exists() or target.is_symlink(): raise ValueError('target already exists')
     lock=json.loads((ROOT/'distribution/v221-artifact-lock.json').read_text())
@@ -31,9 +31,20 @@ def prepare(cache, target, install_node_runtime=False):
     node = next(a for a in lock['assets'] if a['repository']=='hashburst/node')
     if not node.get('source_commit'): raise ValueError('Node signed source commit not pinned')
     sys.path.insert(0,str(ROOT))
-    from lib.v221_node_signature import verify
-    payload = verify(cache,node['source_commit'])
+    from lib.v221_node_signature import verify, locked_version
+    version = locked_version(node)
+    payload = verify(cache,node['source_commit'],version)
     if payload['assets'][node['asset']] != node['sha256']: raise ValueError('Node signed digest mismatch')
+    if any(a['repository']=='hashburst/mining-accelerator' for a in lock['assets']):
+        from lib.v221_ai1_release import verify_release
+        verify_release(cache)
+    hm1=next((a for a in lock['assets'] if a['repository']=='hashburst/HashburstMiner'),None)
+    if hm1:
+        from lib.v221_hm1_release import verify as verify_hm1
+        verify_hm1(cache,hm1)
+    if any(a['repository']=='hashburst/tep' for a in lock['assets']):
+        from lib.v221_tep_runtime import verify_release as verify_tep
+        verify_tep(cache)
     with tempfile.TemporaryDirectory(dir=target.parent,prefix='.v221-') as tmp:
         work=pathlib.Path(tmp); tree=work/'components'; tree.mkdir(mode=0o700)
         for a in lock['assets']:
@@ -41,19 +52,31 @@ def prepare(cache, target, install_node_runtime=False):
             if src.is_symlink() or not src.is_file(): raise ValueError('invalid asset')
             shutil.copyfile(src,copy)
             with copy.open('rb') as f:
-                if hashlib.file_digest(f,'sha256').hexdigest()!=a['sha256']: raise ValueError('digest mismatch')
+                h=hashlib.sha256()
+                for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+                if h.hexdigest()!=a['sha256']: raise ValueError('digest mismatch')
             dest=tree/a['repository'].split('/')[-1]; dest.mkdir(); unpack(copy,dest)
-        policies=list((tree/'node').rglob('production-policy-v0.2.1.json'))
+        policies=list((tree/'node').rglob(f'production-policy-{version}.json'))
         if len(policies)!=1: raise ValueError('node policy missing or ambiguous')
         p=json.loads(policies[0].read_text())
-        if p.get('release')!='v0.2.1' or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
-        (tree/'PREPARED.json').write_text(json.dumps({'activation_authorized':False,'assets':lock['assets']},indent=2))
+        if p.get('release')!=version or p.get('automatic_production_apply') is not False or p.get('public_distribution_authorized') is not True or p.get('release_status')!='accepted' or p.get('capability_validated') is not True or p.get('production_apply_eligible') is not False: raise ValueError('node policy mismatch')
+        if version == 'v0.2.2' and (p.get('predecessor') != 'v0.2.1' or p.get('r6h_decision') != 'PROMOTE' or p.get('publication_requires_verified_signature') is not True or p.get('distribution_scope') != 'TECHNICAL_DISTRIBUTION_ONLY' or p.get('stakeholder_operations_required_for_distribution') is not False):
+            raise ValueError('successor policy mismatch')
+        receipt={'activation_authorized':False,'assets':lock['assets']}
+        if with_observer:
+            from lib.v221_tep_observer_release import BUNDLE,stage_release,validate_staged
+            from lib.v221_ai1_release import read_file
+            archive=tree/BUNDLE
+            archive.write_bytes(read_file(cache/BUNDLE))
+            stage_release(archive,tree/'tep-observer')
+            receipt['tep_observer']=validate_staged(archive,tree/'tep-observer')
+        (tree/'PREPARED.json').write_text(json.dumps(receipt,indent=2))
         node_relative=policies[0].parent.parent.relative_to(tree)
         os.rename(tree,target)
     if install_node_runtime:
         from lib.v221_node_runtime import install_node
-        install_node(target/node_relative, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'))
+        install_node(target/node_relative, pathlib.Path('/opt/hashburst-node'), pathlib.Path('/var/lib/hashburst/node'),version=version)
     print('V221_NODE_PACKAGE_INSTALL=PASS' if install_node_runtime else 'V221_INACTIVE_COMPONENT_PREPARATION=PASS')
 if __name__=='__main__':
     os.umask(0o077)
-    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--target',required=True); p.add_argument('--install-node-runtime',action='store_true'); p.add_argument('--with-observer',action='store_true'); a=p.parse_args(); prepare(a.cache,a.target,a.install_node_runtime,a.with_observer)

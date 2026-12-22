@@ -1,0 +1,39 @@
+name: v2.2.1 persistent private bootstrap transaction contract
+on:
+  pull_request:
+  push:
+    paths:
+      - 'lib/v221_technical_release.py'
+      - 'bin/hb-v221-bootstrap'
+      - 'lib/v221_persistent_bootstrap.py'
+      - 'lib/v221_persistent_runtime.py'
+      - 'lib/v221_portable_bootstrap.py'
+      - 'lib/v221_node_signature.py'
+      - 'bin/hb-v221-stage'
+      - 'bin/hb-v221-prepare'
+      - 'tests/test_v221_portable_bootstrap.py'
+      - 'tests/test_v221_persistent_bootstrap.py'
+      - '.github/workflows/v221-persistent-bootstrap.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          python -m pip install cryptography==50.0.2
+          python -m unittest -v tests.test_v221_persistent_bootstrap tests.test_v221_portable_bootstrap
+          python -m py_compile lib/v221_persistent_runtime.py lib/v221_persistent_bootstrap.py lib/v221_portable_bootstrap.py bin/hb-v221-bootstrap bin/hb-v221-prepare bin/hb-v221-stage
+          python bin/hb-v221-bootstrap --persistent --help
+          echo V221_PERSISTENT_CONTROLLER_CONTRACT=PASS
+          echo V221_PERSISTENT_REAL_HOST_ACCEPTANCE=NOT_TESTED_IN_FIXTURE

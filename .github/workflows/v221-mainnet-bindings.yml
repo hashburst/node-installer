@@ -1,0 +1,55 @@
+name: v2.2.1 HVM TEP pinned mainnet source interfaces
+on:
+  pull_request:
+  push:
+    paths:
+      - 'lib/v221_mainnet_bindings.py'
+      - 'lib/v221_hvm_host_binding.py'
+      - 'lib/v221_hvm_observer_stage.py'
+      - 'tests/test_v221_hvm_observer_stage.py'
+      - 'tests/test_v221_hvm_host_binding.py'
+      - 'tests/test_v221_mainnet_bindings.py'
+      - '.github/workflows/v221-mainnet-bindings.yml'
+permissions:
+  contents: read
+jobs:
+  source-interface:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: installer
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hashburst/blockchain
+          ref: 95c1317d5095221b1f0609dac54484c129f513e3
+          path: hvm-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hashburst/tep
+          ref: e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52
+          path: tep-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pinned source contracts and negative health tests (NO mainnet startup)
+        working-directory: installer
+        run: |
+          set -euo pipefail
+          test "$(git -C ../hvm-source rev-parse HEAD)" = 95c1317d5095221b1f0609dac54484c129f513e3
+          test "$(git -C ../tep-source rev-parse HEAD)" = e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52
+          python -m pip install cryptography==50.0.2
+          python -m unittest -v tests.test_v221_hvm_host_binding tests.test_v221_hvm_observer_stage tests.test_hvm_service_integration tests.test_v221_mainnet_bindings
+          python -B -m lib.v221_mainnet_bindings --hvm-source ../hvm-source --tep-source ../tep-source
+      - name: Independently verify official signed HVM mainnet release without running it
+        working-directory: installer
+        run: |
+          set -euo pipefail
+          bash bin/hb-hvm-release --stage-dir "$RUNNER_TEMP/hvm-signed-stage"
+          python -B -m lib.v221_hvm_host_binding --verified-release "$RUNNER_TEMP/hvm-signed-stage/v1.0.1-mainnet"
+          echo V221_HVM_OFFICIAL_SIGNED_SOFTWARE=PASS

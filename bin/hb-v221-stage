@@ -4,9 +4,11 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 LOCK=ROOT/'distribution/v221-artifact-lock.json'
 def verify(path, expected):
     with path.open('rb') as f:
-        if hashlib.file_digest(f,'sha256').hexdigest()!=expected:
+        h=hashlib.sha256()
+        for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+        if h.hexdigest()!=expected:
             raise ValueError('artifact digest mismatch: '+path.name)
-def stage(cache, fetch=False):
+def stage(cache, fetch=False, with_observer=False):
     cache=pathlib.Path(cache)
     cache.mkdir(mode=0o700,parents=True,exist_ok=True)
     assets=json.loads(LOCK.read_text())['assets']
@@ -31,9 +33,10 @@ def stage(cache, fetch=False):
     if node:
         import sys
         sys.path.insert(0,str(ROOT))
-        from lib.v221_node_signature import verify as verify_signed, REQUIRED
+        from lib.v221_node_signature import verify as verify_signed, required_assets, locked_version
         if not node.get('source_commit'): raise ValueError('Node signed source commit not pinned')
-        names=(REQUIRED-{node['asset']}) | {'release-payload.json','release-payload.sig','hashburst-release-ed25519-public.pem'}
+        version=locked_version(node)
+        names=(required_assets(version)-{node['asset']}) | {'release-payload.json','release-payload.sig','hashburst-release-ed25519-public.pem'}
         with tempfile.TemporaryDirectory(dir=cache,prefix='.signed-') as d:
             work=pathlib.Path(d)
             shutil.copyfile(cache/node['asset'],work/node['asset'])
@@ -48,11 +51,62 @@ def stage(cache, fetch=False):
                         if len(data)>32*1024*1024: raise ValueError('sidecar too large')
                         out.write(data)
                 else: raise FileNotFoundError(name)
-            payload=verify_signed(work,node['source_commit'])
+            payload=verify_signed(work,node['source_commit'],version)
             if payload['assets'][node['asset']]!=node['sha256']: raise ValueError('Node signed digest mismatch')
             for name in sorted(names):
                 p=cache/name
                 if not p.exists(): os.link(work/name,p)
+    hm1=next((a for a in assets if a['repository']=='hashburst/HashburstMiner'),None)
+    if hm1:
+        import sys
+        sys.path.insert(0,str(ROOT))
+        from lib.v221_hm1_release import ASSETS,SIDECARS,ARCHIVE,verify as verify_hm1
+        names=(ASSETS-{ARCHIVE}) | SIDECARS
+        with tempfile.TemporaryDirectory(dir=cache,prefix='.hm1-signed-') as d:
+            work=pathlib.Path(d)
+            shutil.copyfile(cache/ARCHIVE,work/ARCHIVE)
+            for name in sorted(names):
+                p=cache/name
+                if p.is_symlink(): raise ValueError('symlink refused')
+                if p.is_file(): shutil.copyfile(p,work/name)
+                elif fetch and not p.exists():
+                    url='https://github.com/'+hm1['repository']+'/releases/download/'+hm1['tag']+'/'+name
+                    with urllib.request.urlopen(url,timeout=60) as response:
+                        data=response.read(1024*1024+1)
+                        if len(data)>1024*1024: raise ValueError('HM1 sidecar too large')
+                        (work/name).write_bytes(data)
+                else: raise FileNotFoundError(name)
+            verify_hm1(work,hm1)
+            for name in sorted(names):
+                p=cache/name
+                if not p.exists(): os.link(work/name,p)
+    # Consume the official AI1 manifest alongside its locked release archive.
+    ai1=next((a for a in assets if a['repository']=='hashburst/mining-accelerator'),None)
+    if ai1:
+        import sys
+        sys.path.insert(0,str(ROOT))
+        from lib.v221_ai1_release import MANIFEST,pins,verify_release
+        _, component=pins()
+        p=cache/MANIFEST
+        if p.is_symlink(): raise ValueError('symlink refused')
+        if not p.exists():
+            if not fetch: raise FileNotFoundError(MANIFEST)
+            url='https://github.com/'+ai1['repository']+'/releases/download/'+ai1['tag']+'/'+MANIFEST
+            with tempfile.NamedTemporaryFile(dir=cache,delete=False) as f:
+                tmp=pathlib.Path(f.name)
+                try:
+                    with urllib.request.urlopen(url,timeout=60) as response:
+                        data=response.read(1024*1024+1)
+                    if len(data)>1024*1024: raise ValueError('AI1 manifest too large')
+                    f.write(data); f.flush(); verify(tmp,component['manifest_sha256']); os.link(tmp,p)
+                finally: tmp.unlink(missing_ok=True)
+        verify_release(cache)
+    if with_observer:
+        import sys
+        sys.path.insert(0,str(ROOT))
+        from lib.v221_tep_observer_release import ensure_cached
+        ensure_cached(cache, fetch)
+        print('V221_TEP_OBSERVER_OFFICIAL_RELEASE_BYTES=PASS')
     print('V221_ARTIFACT_DIGESTS=PASS')
 if __name__=='__main__':
-    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--fetch',action='store_true'); a=p.parse_args(); stage(a.cache,a.fetch)
+    p=argparse.ArgumentParser(); p.add_argument('--cache',required=True); p.add_argument('--fetch',action='store_true'); p.add_argument('--with-observer',action='store_true'); a=p.parse_args(); stage(a.cache,a.fetch,a.with_observer)

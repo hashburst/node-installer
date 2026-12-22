@@ -1,0 +1,25 @@
+name: v2.2.1 retained R4 evidence contract (fixture only)
+on:
+  pull_request:
+  push:
+    paths:
+      - 'lib/v221_r4_final_evidence.py'
+      - 'tests/test_v221_r4_final_evidence.py'
+      - '.github/workflows/v221-r4-final-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m unittest -v tests.test_v221_r4_final_evidence
+          echo V221_R4_EVIDENCE_VERIFIER_CONTRACT=PASS
+          echo V221_REAL_HOST_EVIDENCE=NOT_TESTED_IN_FIXTURE

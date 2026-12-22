@@ -32,12 +32,12 @@
     },
     "node": {
       "repository": "hashburst/node",
-      "release": "v0.2.1",
+      "release": "v0.2.2",
       "public_key_der_sha256": "6ab39d078a95644e8efc569c307a9c373723b871c771d9381440c79aa6b7e10d",
       "state": "SIGNED_RELEASE_BOUND",
-      "action": "ADD_VERIFIED_RELEASE_CONSUMER",
-      "source_commit": "4d04740714a29d58e3aaf78f5c3adb2c957bce11",
-      "archive_sha256": "6c93aa38a4b41ab03734a82d3d28f385853b0a526f8656adca9c9e4d107eec8b"
+      "action": "CONSUME_VERIFIED_PUBLISHED_RELEASE",
+      "source_commit": "2a92da168bd64a274aa5fe0bdd34c351d441c424",
+      "archive_sha256": "1d2a382b8ddaedd18cdd0455dfc10e8ce2fa22ded7aead3a364431e41306c836"
     },
     "ai1": {
       "repository": "hashburst/mining-accelerator",
@@ -69,6 +69,14 @@
     "storage_aggregator": {
       "state": "PACKAGED_INTEGRATED_CAPABILITY",
       "action": "PRESERVE"
+    },
+    "hm1": {
+      "repository": "hashburst/HashburstMiner",
+      "release": "hm1-foundation-7a2f0b3",
+      "source_commit": "7a2f0b30b80aa301b2e40d214e11fc90926d57be",
+      "archive_sha256": "4e30e0aa56c442e8dee171c0e84ec8aaf0e52c30752ea858ccb3c00d32de577c",
+      "state": "SIGNED_RELEASE_BOUND",
+      "action": "CONSUME_VERIFIED_RELEASE_NO_PRODUCTION_ACTIVATION"
     }
   },
   "provisioning": {

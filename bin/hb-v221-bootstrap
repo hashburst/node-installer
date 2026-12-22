@@ -1,12 +1,62 @@
 #!/usr/bin/env python3
-"""Transactional inactive composition. Never starts or stops host services."""
-import argparse,fcntl,hashlib,json,os,pathlib,re,subprocess,sys,tempfile
+"""Transactional composition; explicit private persistent service control."""
+import argparse,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tempfile
+sys.dont_write_bytecode=True
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from lib.config_transaction import atomic
-from lib.legacy_transaction import sync_dir
 
-def transaction(root,cache=None,fetch=False,rollback=False):
+# Directory durability does not require the legacy Argon2id keystore stack.
+def sync_dir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
+def _pending_state(state):
+    if state.is_symlink(): raise ValueError("unsafe persistent Node state")
+    if state.exists():
+        if not state.is_dir() or state.stat().st_uid != os.geteuid() or state.stat().st_mode & 0o077:
+            raise ValueError("private persistent Node state required")
+        exploration=state/"exploration"
+        if exploration.is_symlink(): raise ValueError("unsafe exploration state")
+        for path in exploration.glob("explore-*"):
+            if path.is_symlink() or not path.is_dir(): raise ValueError("unsafe exploration entry")
+            pre,receipt=path/"pre-state.json",path/"receipt.signed.json"
+            if pre.is_symlink() or receipt.is_symlink() or (pre.exists() and not receipt.is_file()):
+                raise ValueError("pending Node exploration prevents selection change")
+
+
+def _require_root():
+    if os.geteuid()!=0: raise PermissionError("root required for Node runtime installation")
+
+def install_generation(generation, state):
+    from lib.v221_node_runtime import install_node
+    from lib.v221_node_signature import locked_version
+    _require_root()
+    receipt_path=generation/"PREPARED.json"
+    receipt=json.loads(receipt_path.read_text())
+    entries=[a for a in receipt["assets"] if a["repository"]=="hashburst/node"]
+    if len(entries)!=1 or receipt["activation_authorized"] is not False:
+        raise ValueError("verified Node binding required")
+    version=locked_version(entries[0])
+    source=generation/"node"/f"HashBurst-Node-{version}"
+    _pending_state(state)
+    state.mkdir(mode=0o700,parents=False,exist_ok=True)
+    current=install_node(source,generation/"node-runtime",state,version=version)
+    # Exercise the actual installed CLI without enrollment or host service changes.
+    installed=current.resolve(strict=True)
+    env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","PYTHONPATH":str(installed/"src"),"PYTHONDONTWRITEBYTECODE":"1"}
+    subprocess.run([sys.executable,"-B",str(installed/"hb_node.py"),"--help"],env=env,cwd=installed,
+                   check=True,stdout=subprocess.DEVNULL,timeout=30)
+    receipt["node_runtime"]={"release":version,"source_commit":entries[0]["source_commit"],"archive_sha256":entries[0]["sha256"],"relative_path":"node-runtime/current","cli_startup_verified":True,"service_started":False}
+    atomic(receipt_path,json.dumps(receipt,sort_keys=True).encode())
+
+
+def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=False,stage_fullnode_units=False,with_observer=False):
+    if rollback and (install_node_runtime or stage_fullnode_units or with_observer): raise ValueError("installation and rollback are separate operations")
+    if stage_fullnode_units:
+        install_node_runtime=True
+    if install_node_runtime: _require_root()
     root=pathlib.Path(root).absolute()
     if root.resolve()!=root: raise ValueError("unsafe workspace")
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -14,6 +64,8 @@ def transaction(root,cache=None,fetch=False,rollback=False):
     fd=os.open(root/"lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"r+") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
+        persistent=root/"node-state"
+        _pending_state(persistent)
         pointer=root/"selection.json"
         if pointer.is_symlink(): raise ValueError("unsafe selection")
         state=json.loads(pointer.read_text()) if pointer.exists() else {"current":None,"previous":None}
@@ -24,6 +76,36 @@ def transaction(root,cache=None,fetch=False,rollback=False):
             if p.resolve()!=p or not p.is_dir(): raise ValueError("missing generation")
             receipt=json.loads((p/"PREPARED.json").read_text())
             if receipt["activation_authorized"] is not False: raise ValueError("activation refused")
+            runtime=receipt.get("node_runtime")
+            if runtime is not None:
+                from lib.v221_node_signature import locked_version
+                entries=[a for a in receipt["assets"] if a["repository"]=="hashburst/node"]
+                if len(entries)!=1: raise ValueError("ambiguous runtime binding")
+                version=locked_version(entries[0])
+                expected={"release":version,"source_commit":entries[0]["source_commit"],"archive_sha256":entries[0]["sha256"],"relative_path":"node-runtime/current","cli_startup_verified":True,"service_started":False}
+                current=p/"node-runtime/current"
+                if runtime!=expected or not current.is_symlink() or current.resolve(strict=True)!=p/"node-runtime/releases"/version:
+                    raise ValueError("invalid installed runtime binding")
+            observer=receipt.get("tep_observer")
+            if observer is not None:
+                from lib.v221_tep_observer_release import BUNDLE,validate_staged
+                if observer!=validate_staged(p/BUNDLE,p/"tep-observer"):
+                    raise ValueError("observer receipt mismatch")
+            host=receipt.get("host_services")
+            if host is not None:
+                if runtime is None or host.get("host_services_started") is not False:
+                    raise ValueError("host services require verified installed Node generation")
+                units=p/"host-services/units"
+                if units.is_symlink() or not units.is_dir():
+                    raise ValueError("host unit staging missing")
+                expected=host.get("unit_sha256")
+                if not isinstance(expected,dict) or set(expected)!={"hashburst-node.service","hashburst-tep.service",
+                        "hashburst-files.service","hashburst-files-panel.service","hashburst-aggregator.service"}:
+                    raise ValueError("staged host unit inventory mismatch")
+                for name,digest in expected.items():
+                    unit=units/name
+                    if unit.is_symlink() or not unit.is_file() or hashlib.sha256(unit.read_bytes()).hexdigest()!=digest:
+                        raise ValueError("staged host unit tampered: "+name)
         validate(state["current"]); validate(state["previous"])
         if rollback:
             if state["current"] is None: raise ValueError("no selection to roll back")
@@ -34,24 +116,54 @@ def transaction(root,cache=None,fetch=False,rollback=False):
             with tempfile.TemporaryDirectory(prefix="pending-",dir=root) as d:
                 target=pathlib.Path(d)/"prepared"
                 cmd=[sys.executable,str(ROOT/"bin/hb-v221-stage"),"--cache",str(cache)]
-                subprocess.run(cmd+(["--fetch"] if fetch else []),check=True)
-                subprocess.run([sys.executable,str(ROOT/"bin/hb-v221-prepare"),"--cache",str(cache),"--target",str(target)],check=True)
+                subprocess.run(cmd+(["--fetch"] if fetch else [])+(["--with-observer"] if with_observer else []),check=True)
+                subprocess.run([sys.executable,str(ROOT/"bin/hb-v221-prepare"),"--cache",str(cache),"--target",str(target)]+(["--with-observer"] if with_observer else []),check=True)
                 name="generation-"+pathlib.Path(d).name.removeprefix("pending-")
                 os.rename(target,root/name)
                 sync_dir(root)
-                validate(name)
+                try:
+                    if install_node_runtime: install_generation(root/name,persistent)
+                    if stage_fullnode_units:
+                        from lib.v221_host_units import stage
+                        report=stage(root/name)
+                        prepared_path=root/name/"PREPARED.json"
+                        receipt=json.loads(prepared_path.read_text())
+                        receipt["host_services"]={
+                            "unit_sha256":report["unit_sha256"],
+                            "host_services_started":False,
+                            "fullnode_operational_acceptance":"NOT_TESTED",
+                        }
+                        atomic(prepared_path,json.dumps(receipt,sort_keys=True).encode())
+                    if with_observer and "tep_observer" not in json.loads((root/name/"PREPARED.json").read_text()):
+                        raise ValueError("requested observer stage missing")
+                    validate(name)
+                except Exception:
+                    # No selection has been changed. Retain the immutable predecessor and state.
+                    # Delete only this transaction's newly generated directory.
+                    shutil.rmtree(root/name)
+                    sync_dir(root)
+                    raise
                 new={"current":name,"previous":state["current"]}
         atomic(pointer,json.dumps(new,sort_keys=True).encode())
         return new
 
 if __name__=="__main__":
     os.umask(0o077)
+    if len(sys.argv)>1 and sys.argv[1]=="--persistent":
+        from lib.v221_persistent_bootstrap import main
+        main(sys.argv[2:])
+        raise SystemExit(0)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--workspace",required=True)
     p.add_argument("--cache")
     p.add_argument("--fetch",action="store_true")
     p.add_argument("--rollback",action="store_true")
+    p.add_argument("--install-node-runtime",action="store_true",help="install signed executable into a private generation, no host service")
+    p.add_argument("--stage-fullnode-units",action="store_true",help="install signed Node runtime and stage version-bound host units without systemd activation")
+    p.add_argument("--with-observer",action="store_true",help="stage canonical attested TEP observer, no activation")
     a=p.parse_args()
-    print(json.dumps(transaction(a.workspace,a.cache,a.fetch,a.rollback)))
-    print("V221_INACTIVE_BOOTSTRAP_TRANSACTION=PASS")
+    print(json.dumps(transaction(a.workspace,a.cache,a.fetch,a.rollback,a.install_node_runtime,a.stage_fullnode_units,a.with_observer)))
+    print("V221_HOST_UNITS_STAGED=PASS" if a.stage_fullnode_units else
+          "V221_GENERATION_NODE_INSTALLATION=PASS" if a.install_node_runtime else
+          "V221_INACTIVE_BOOTSTRAP_TRANSACTION=PASS")
     print("PRODUCTION_ACTIVATION=NOT_AUTHORIZED")

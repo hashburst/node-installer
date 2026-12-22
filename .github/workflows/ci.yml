@@ -119,7 +119,7 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           python bin/hb-v221-stage --cache "$d/cache" --fetch
           python bin/hb-v221-prepare --cache "$d/cache" --target "$d/prepared"
-          python -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["activation_authorized"] is False; assert len(p["assets"]) == 4' "$d/prepared/PREPARED.json"
+          python -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["activation_authorized"] is False; assert len(p["assets"]) == 5' "$d/prepared/PREPARED.json"
 
       - name: Official inactive bootstrap and selection rollback
         run: |

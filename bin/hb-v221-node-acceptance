@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Verify the official signed Node package; run disposable acceptance in a loopback namespace."""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.v221_node_acceptance import verified_package, run_acceptance
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--cache", type=Path, required=True)
+parser.add_argument("--source", type=Path)
+parser.add_argument("--predecessor", type=Path)
+parser.add_argument("--verify-only", action="store_true")
+args = parser.parse_args()
+try:
+    cache = args.cache.resolve(strict=True)
+    verified_package(cache)
+    print("NODE_SIGNED_PACKAGE_MANIFEST_PROVENANCE=PASS", flush=True)
+    if not args.verify_only:
+        if not args.source or not args.predecessor:
+            parser.error("--source and --predecessor required for runtime acceptance")
+        metadata, version, signed_intents = run_acceptance(cache, args.source, args.predecessor)
+        print("R2B2_NODE_SIGNED_INSTALL_IDENTITY_ROLLBACK=PASS")
+        print("NODE_SIGNED_READ_ONLY_CONTROL_AND_JOURNAL=PASS")
+        print("NODE_AUTOMATIC_PRODUCTION_APPLY_DISABLED=PASS")
+        print("NODE_RUNTIME_STATUS_VERSION_CONSISTENCY=" + ("PASS" if metadata else "HOLD"))
+        print("NODE_RUNTIME_STATUS_REPORTED_VERSION=" + str(version))
+        print("NODE_RUNTIME_STATUS_SIGNED_INTENTS=" + str(signed_intents).lower())
+        print("NODE_PRODUCTION_APPLY=NOT_AUTHORIZED_NOT_TESTED")
+except Exception as exc:
+    # Never print a PTY transcript, child env, private identities or output.
+    message = str(exc) if type(exc) is ValueError else ""
+    if not re.fullmatch(r"[A-Za-z0-9 ._:=-]{1,140}", message):
+        message = type(exc).__name__
+    print("NODE_ACCEPTANCE_FAILURE=" + message, file=sys.stderr)
+    sys.exit(1)

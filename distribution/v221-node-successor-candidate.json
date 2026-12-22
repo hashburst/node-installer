@@ -1,0 +1,68 @@
+{
+  "schema": "hashburst-v221-node-successor-evidence-v1",
+  "current_release": "v0.2.1",
+  "current_source_commit": "4d04740714a29d58e3aaf78f5c3adb2c957bce11",
+  "current_archive_sha256": "6c93aa38a4b41ab03734a82d3d28f385853b0a526f8656adca9c9e4d107eec8b",
+  "candidate_repository": "hashburst/node",
+  "candidate_release": "v0.2.2",
+  "source_correction_pr": 20,
+  "candidate_source_commit": "f8e0734ed877d9187b15cf3bfe85cd3c40eb29b5",
+  "candidate_ci_run": 50025574574,
+  "candidate_ci_job": 154209765890,
+  "candidate_ci_artifact_id": 17102691613,
+  "candidate_ci_artifact_zip_sha256": "66612a193538e3fb4a3a4822b0b573a8aea2d6bcc06b438ae723b5244fcea7a7",
+  "binding_state": "HOLD_UNSIGNED_CANDIDATE",
+  "signed": false,
+  "activation_authorized": false,
+  "automatic_production_apply": false,
+  "candidate_source_tree": "c7858e75ba3d01373ca645e0a242df4533e25ece",
+  "source_correction_merge_commit": "11945acfc19c7ebf02aff1cfc3f298de641d68fd",
+  "source_correction_main_ci_run": 50024777428,
+  "candidate_runtime_evidence": {
+    "NODE_V022_SIGNED_PREDECESSOR_VERIFIED": "PASS",
+    "NODE_V022_CANDIDATE_REAL_UPGRADE_ROLLBACK": "PASS",
+    "NODE_V022_IDENTITY_ANTI_REPLAY_PRESERVATION": "PASS",
+    "NODE_V022_LIVE_STATUS_CONSISTENCY": "PASS",
+    "NODE_V022_AUTOMATIC_PRODUCTION_APPLY_DISABLED": "PASS",
+    "NODE_V022_OFFICIAL_AI1_SHADOW": "PASS",
+    "NODE_V022_CANDIDATE_RELEASE_SIGNATURE": "NOT_AUTHORIZED_NOT_TESTED"
+  },
+  "prior_candidate": {
+    "candidate_source_commit": "ed37a7df6f313b0a5e66b7bcb46e5647e20477db",
+    "candidate_ci_run": 50010002189,
+    "candidate_ci_job": 154156968764,
+    "candidate_ci_artifact_id": 17095615351,
+    "candidate_ci_artifact_zip_sha256": "a4c21251a209933dd50ff7a958020e0620236a636f3b5210d7f5073d09351c52"
+  },
+  "candidate_package_sha256": {
+    "HashBurst-Node-v0.2.2-candidate.tar.gz": "ec37f66556fb0003cb39f68f31d94766497333f2d53ec8834c3de986d4b29d7e",
+    "manifest.json": "e1536cef288df0aedb68903564e54216aeb7c3004cd07162e3e16929c54c684b",
+    "provenance.json": "692e9441795c509109de35c1c836b620e588924c4bb2235e9d87ea50840b97a3",
+    "sbom.cdx.json": "d78b6bc163a1388d3a2ea742444bc258340b6527d26214da1b2cf660b0a6407a"
+  },
+  "release_readiness": {
+    "decision": "HOLD",
+    "candidate_rebuilt_twice_identically": true,
+    "final_builder_refused_candidate_policy": true,
+    "installer_integrated_evidence": {
+      "source_commit": "779c4fb1b2426ebff2c914b36cabd22e51cef5c8",
+      "workflow_run": 50030982448,
+      "job": 154228354935,
+      "R4_FIVE_RUNTIME_ISOLATED_COEXISTENCE": "PASS",
+      "R4_CROSS_RUNTIME_STATE_AND_SHADOW_PRESERVATION": "PASS",
+      "R4_PRODUCTION_ACCOUNT_PAYOUT_AND_DEPLOYMENT": "NOT_TESTED"
+    },
+    "official_release_signature": "HOLD_NOT_AUTHORIZED",
+    "installer_binding_change": "HOLD_UNTIL_SIGNED_VERIFIED_RELEASE",
+    "scope": "TECHNICAL_DISTRIBUTION_ONLY",
+    "requires_stakeholder_proofs_or_foundation_terms": false
+  },
+  "production_operation_readiness": {
+    "production_worker_account_and_payout_ownership": "HOLD_AUTHORIZED_SOURCE_REQUIRED",
+    "production_tep_enrollment_and_hbt_custody": "HOLD_OPERATOR_PROOFS_REQUIRED",
+    "scope": "STAKEHOLDER_OPERATIONS_ONLY",
+    "foundation_terms_and_governance": "DEFERRED_TO_ECOSYSTEM",
+    "required_for_technical_distribution": false,
+    "activation_authorized": false
+  }
+}
