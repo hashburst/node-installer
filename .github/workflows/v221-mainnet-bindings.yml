@@ -5,6 +5,8 @@ on:
     paths:
       - 'lib/v221_mainnet_bindings.py'
       - 'lib/v221_hvm_host_binding.py'
+      - 'lib/v221_hvm_observer_stage.py'
+      - 'tests/test_v221_hvm_observer_stage.py'
       - 'tests/test_v221_hvm_host_binding.py'
       - 'tests/test_v221_mainnet_bindings.py'
       - '.github/workflows/v221-mainnet-bindings.yml'
@@ -42,7 +44,7 @@ jobs:
           test "$(git -C ../hvm-source rev-parse HEAD)" = 95c1317d5095221b1f0609dac54484c129f513e3
           test "$(git -C ../tep-source rev-parse HEAD)" = e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52
           python -m pip install cryptography==50.0.2
-          python -m unittest -v tests.test_v221_hvm_host_binding tests.test_hvm_service_integration tests.test_v221_mainnet_bindings
+          python -m unittest -v tests.test_v221_hvm_host_binding tests.test_v221_hvm_observer_stage tests.test_hvm_service_integration tests.test_v221_mainnet_bindings
           python -B -m lib.v221_mainnet_bindings --hvm-source ../hvm-source --tep-source ../tep-source
       - name: Independently verify official signed HVM mainnet release without running it
         working-directory: installer
