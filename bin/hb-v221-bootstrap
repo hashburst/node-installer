@@ -1,12 +1,54 @@
 #!/usr/bin/env python3
-"""Transactional inactive composition. Never starts or stops host services."""
-import argparse,fcntl,hashlib,json,os,pathlib,re,subprocess,sys,tempfile
+"""Transactional composition and explicit Node executable installation. Never starts host services."""
+import argparse,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from lib.config_transaction import atomic
 from lib.legacy_transaction import sync_dir
 
-def transaction(root,cache=None,fetch=False,rollback=False):
+def _pending_state(state):
+    if state.is_symlink(): raise ValueError("unsafe persistent Node state")
+    if state.exists():
+        if not state.is_dir() or state.stat().st_uid != os.geteuid() or state.stat().st_mode & 0o077:
+            raise ValueError("private persistent Node state required")
+        exploration=state/"exploration"
+        if exploration.is_symlink(): raise ValueError("unsafe exploration state")
+        for path in exploration.glob("explore-*"):
+            if path.is_symlink() or not path.is_dir(): raise ValueError("unsafe exploration entry")
+            pre,receipt=path/"pre-state.json",path/"receipt.signed.json"
+            if pre.is_symlink() or receipt.is_symlink() or (pre.exists() and not receipt.is_file()):
+                raise ValueError("pending Node exploration prevents selection change")
+
+
+def _require_root():
+    if os.geteuid()!=0: raise PermissionError("root required for Node runtime installation")
+
+def install_generation(generation, state):
+    from lib.v221_node_runtime import install_node
+    from lib.v221_node_signature import locked_version
+    _require_root()
+    receipt_path=generation/"PREPARED.json"
+    receipt=json.loads(receipt_path.read_text())
+    entries=[a for a in receipt["assets"] if a["repository"]=="hashburst/node"]
+    if len(entries)!=1 or receipt["activation_authorized"] is not False:
+        raise ValueError("verified Node binding required")
+    version=locked_version(entries[0])
+    source=generation/"node"/f"HashBurst-Node-{version}"
+    _pending_state(state)
+    state.mkdir(mode=0o700,parents=False,exist_ok=True)
+    current=install_node(source,generation/"node-runtime",state,version=version)
+    # Exercise the actual installed CLI without enrollment or host service changes.
+    installed=current.resolve(strict=True)
+    env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","PYTHONPATH":str(installed/"src"),"PYTHONDONTWRITEBYTECODE":"1"}
+    subprocess.run([sys.executable,"-B",str(installed/"hb_node.py"),"--help"],env=env,cwd=installed,
+                   check=True,stdout=subprocess.DEVNULL,timeout=30)
+    receipt["node_runtime"]={"release":version,"source_commit":entries[0]["source_commit"],"archive_sha256":entries[0]["sha256"],"relative_path":"node-runtime/current","cli_startup_verified":True,"service_started":False}
+    atomic(receipt_path,json.dumps(receipt,sort_keys=True).encode())
+
+
+def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=False):
+    if rollback and install_node_runtime: raise ValueError("installation and rollback are separate operations")
+    if install_node_runtime: _require_root()
     root=pathlib.Path(root).absolute()
     if root.resolve()!=root: raise ValueError("unsafe workspace")
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -14,6 +56,8 @@ def transaction(root,cache=None,fetch=False,rollback=False):
     fd=os.open(root/"lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"r+") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
+        persistent=root/"node-state"
+        _pending_state(persistent)
         pointer=root/"selection.json"
         if pointer.is_symlink(): raise ValueError("unsafe selection")
         state=json.loads(pointer.read_text()) if pointer.exists() else {"current":None,"previous":None}
@@ -24,6 +68,16 @@ def transaction(root,cache=None,fetch=False,rollback=False):
             if p.resolve()!=p or not p.is_dir(): raise ValueError("missing generation")
             receipt=json.loads((p/"PREPARED.json").read_text())
             if receipt["activation_authorized"] is not False: raise ValueError("activation refused")
+            runtime=receipt.get("node_runtime")
+            if runtime is not None:
+                from lib.v221_node_signature import locked_version
+                entries=[a for a in receipt["assets"] if a["repository"]=="hashburst/node"]
+                if len(entries)!=1: raise ValueError("ambiguous runtime binding")
+                version=locked_version(entries[0])
+                expected={"release":version,"source_commit":entries[0]["source_commit"],"archive_sha256":entries[0]["sha256"],"relative_path":"node-runtime/current","cli_startup_verified":True,"service_started":False}
+                current=p/"node-runtime/current"
+                if runtime!=expected or not current.is_symlink() or current.resolve(strict=True)!=p/"node-runtime/releases"/version:
+                    raise ValueError("invalid installed runtime binding")
         validate(state["current"]); validate(state["previous"])
         if rollback:
             if state["current"] is None: raise ValueError("no selection to roll back")
@@ -39,7 +93,15 @@ def transaction(root,cache=None,fetch=False,rollback=False):
                 name="generation-"+pathlib.Path(d).name.removeprefix("pending-")
                 os.rename(target,root/name)
                 sync_dir(root)
-                validate(name)
+                try:
+                    if install_node_runtime: install_generation(root/name,persistent)
+                    validate(name)
+                except Exception:
+                    # No selection has been changed. Retain the immutable predecessor and state.
+                    # Delete only this transaction's newly generated directory.
+                    shutil.rmtree(root/name)
+                    sync_dir(root)
+                    raise
                 new={"current":name,"previous":state["current"]}
         atomic(pointer,json.dumps(new,sort_keys=True).encode())
         return new
@@ -51,7 +113,8 @@ if __name__=="__main__":
     p.add_argument("--cache")
     p.add_argument("--fetch",action="store_true")
     p.add_argument("--rollback",action="store_true")
+    p.add_argument("--install-node-runtime",action="store_true",help="install signed executable into the selected private generation, not a host service")
     a=p.parse_args()
-    print(json.dumps(transaction(a.workspace,a.cache,a.fetch,a.rollback)))
-    print("V221_INACTIVE_BOOTSTRAP_TRANSACTION=PASS")
+    print(json.dumps(transaction(a.workspace,a.cache,a.fetch,a.rollback,a.install_node_runtime)))
+    print("V221_GENERATION_NODE_INSTALLATION=PASS" if a.install_node_runtime else "V221_INACTIVE_BOOTSTRAP_TRANSACTION=PASS")
     print("PRODUCTION_ACTIVATION=NOT_AUTHORIZED")

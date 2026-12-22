@@ -1,4 +1,6 @@
 from unittest.mock import patch
+# Include HM1 signature boundaries in the existing Installer CI invocation.
+from tests.test_v221_hm1_release import HM1ReleaseTests
 import hashlib, importlib.machinery, importlib.util, json, pathlib, tempfile, unittest
 R=pathlib.Path(__file__).resolve().parents[1]
 loader=importlib.machinery.SourceFileLoader('stage',str(R/'bin/hb-v221-stage'))

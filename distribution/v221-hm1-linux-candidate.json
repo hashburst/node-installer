@@ -1,0 +1,12 @@
+{
+  "repository": "hashburst/HashburstMiner",
+  "tag": "hm1-foundation-7a2f0b3",
+  "asset": "HashburstMiner-HM1-linux-x86_64.tar.gz",
+  "sha256": "4e30e0aa56c442e8dee171c0e84ec8aaf0e52c30752ea858ccb3c00d32de577c",
+  "source_commit": "7a2f0b30b80aa301b2e40d214e11fc90926d57be",
+  "workflow_sha": "cb134e2284fa5a649ff3686ebaeab074fb85a2bc",
+  "workflow_run": 50928429999,
+  "ci_zip_sha256": "70b5efef488421bff7d748b412dfa38fd1880b24e1a3d210a563a72edbb776c1",
+  "state": "ci_verified_unsigned_candidate",
+  "production_activation_authorized": false
+}
