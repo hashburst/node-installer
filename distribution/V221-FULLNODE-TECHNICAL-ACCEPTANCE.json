@@ -1,0 +1,16 @@
+{
+  "accepted_runtime_commit": "450311bdf9ec153687a9bc62a984110728dde7ba",
+  "accepted_runtime_tree": "b40fa4a01e2d3f7b6e4b2df0814f1da21adc0767",
+  "automatic_production_apply": false,
+  "fullnode_host_lifecycle_acceptance": "HOLD",
+  "hm1_ai1_production": "NOT_AUTHORIZED",
+  "host_evidence_revalidation_required_at_signer": true,
+  "hvm_connected_mainnet": "NOT_TESTED",
+  "isolated_nine_role_lifecycle": "PASS",
+  "persistent_active_roles": 7,
+  "private_persistent_host_lifecycle": "PASS",
+  "production_activation_authorized": false,
+  "schema": "hashburst-v221-technical-distribution-acceptance-v2",
+  "scope": "PRIVATE_NONPRODUCTIVE_HOST",
+  "tep_live_federation": "NOT_TESTED"
+}

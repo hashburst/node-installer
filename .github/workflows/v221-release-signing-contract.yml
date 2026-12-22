@@ -2,6 +2,7 @@ name: v2.2.1 detached Ed25519 signing contract (fixture only)
 on:
   push:
     paths:
+      - 'lib/v221_technical_release.py'
       - 'lib/v221_release_signing.py'
       - 'tests/test_v221_release_signing.py'
       - '.github/workflows/v221-release-signing-contract.yml'

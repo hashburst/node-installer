@@ -112,10 +112,12 @@ def export_candidate(retained,out):
     print("V221_PUBLIC_BOOTSTRAP_SIGNATURE=PENDING")
 
 def payload(directory,installer,commit,*,pin=release.PIN):
-    # The existing full-node release gate is not bypassed or reinterpreted.
+    # The Installer signature admits only the private technical distribution;
+    # independently bound portable bytes cannot authorize live activation.
     signed=release.verify(Path(installer),commit,pin=pin)
     archive=Path(directory)/ARCHIVE
     files=inventory(archive); public_pins(files)
+    require(sha(archive)==signed["public_bootstrap_sha256"],"portable bytes differ from signer-admitted candidate")
     return {"schema":"hashburst-v221-portable-bootstrap-v1","source_commit":commit,
             "installer_archive_sha256":signed["assets"][release.ASSETS[0]],
             "public_archive_sha256":sha(archive),"files":files,

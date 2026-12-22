@@ -30,16 +30,13 @@ class Portable(unittest.TestCase):
             root=Path(d); package=root/'installer'; package.mkdir(); public=root/'public'; public.mkdir()
             commit='a'*40; release=p.release; key=Ed25519PrivateKey.generate(); pin=release.fingerprint(key.public_key())
             keyfile=root/'fixture.pem'; keyfile.write_bytes(key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption())); keyfile.chmod(0o600)
-            (package/release.ASSETS[0]).write_bytes(b'fixture installer')
-            digest=release.sha(b'fixture installer')
-            manifest={'schema':'hashburst-installer-v221-release-manifest-v1','version':'v2.2.1','source_commit':commit,'source_tree':'b'*40,'archive':release.ASSETS[0],'archive_sha256':digest,'fullnode_host_lifecycle_acceptance':'PASS','technical_distribution_gate':True,'automatic_production_apply':False}
-            provenance={'schema':'hashburst-installer-v221-release-provenance-v1','source_commit':commit,'source_tree':'b'*40,'archive_sha256':digest}
-            (package/'manifest.json').write_text(json.dumps(manifest)); (package/'provenance.json').write_text(json.dumps(provenance)); (package/'sbom.spdx.json').write_bytes(b'{}')
-            (package/'SHA256SUMS').write_text(''.join(release.sha((package/n).read_bytes())+'  '+n+'\n' for n in sorted(release.ASSETS[:-1])))
+            from tests.test_v221_release_signing import unsigned_fixture
+            digest=unsigned_fixture(package,commit)["archive_sha256"]
             self.archive(public/p.ARCHIVE,[('app/public',b'input')])
             with patch.object(p,'allowed',return_value={'app/public'}),patch.object(p,'public_pins'):
                 with self.assertRaises((ValueError,FileNotFoundError)): p.sign(public,package,commit,keyfile,pin=pin)
-                release.sign(package,keyfile,commit,pin=pin)
+                with patch.object(release.technical,"host_proof",return_value={"portable_archive_sha256":p.sha(public/p.ARCHIVE)}):
+                    release.sign(package,keyfile,commit,pin=pin,host_inputs=(root,)*4,receipt_path=root/"private.json")
                 p.sign(public,package,commit,keyfile,pin=pin)
                 result=p.verify(public,package,commit,pin=pin)
                 self.assertEqual(result['installer_archive_sha256'],digest)

@@ -39,6 +39,7 @@ class Builder(unittest.TestCase):
             self.assertEqual(hashlib.sha256((a/ARCHIVE).read_bytes()).hexdigest(),
                              manifest["archive_sha256"])
             self.assertEqual(manifest["files"]["executable"]["mode"], "100755")
+            self.assertFalse(manifest["technical_distribution_gate"])
             with self.assertRaisesRegex(ValueError, "preexist"):
                 build(root, a, commit)
             with self.assertRaisesRegex(ValueError, "source HEAD mismatch"):

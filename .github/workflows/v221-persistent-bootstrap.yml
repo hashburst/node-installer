@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     paths:
+      - 'lib/v221_technical_release.py'
       - 'bin/hb-v221-bootstrap'
       - 'lib/v221_persistent_bootstrap.py'
       - 'lib/v221_persistent_runtime.py'
