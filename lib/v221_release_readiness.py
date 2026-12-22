@@ -32,8 +32,7 @@ def verify(directory):
                 "unexpected unsigned candidate inventory")
     contents={name:ai1.read_file(directory/name) for name in NAMES}
     ai1.require(all(ai1.sha(raw)==pins[name] for name,raw in contents.items()),"candidate byte digest mismatch")
-    sums="".join(pins[n]+"  "+n+"
-" for n in sorted(NAMES)).encode()
+    sums="".join(pins[n]+"  "+n+"\n" for n in sorted(NAMES)).encode()
     ai1.require(ai1.read_file(directory/"SHA256SUMS")==sums,"candidate checksum inventory mismatch")
     manifest=ai1.load_json(contents["manifest.json"])
     provenance=ai1.load_json(contents["provenance.json"])
