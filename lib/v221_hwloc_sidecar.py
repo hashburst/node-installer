@@ -54,13 +54,13 @@ def verify_tree(root):
     return str(library.parent)
 
 
-def stage(destination):
+def stage(destination, force_private=False):
     if platform.machine() != "x86_64":
         raise NativeDependencyHold("unsupported host architecture")
     distro = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
     if distro.get("ID", "").strip('"') != "ubuntu" or distro.get("VERSION_ID", "").strip('"') != "24.04":
         raise NativeDependencyHold("Ubuntu 24.04 host required for Ubuntu native sidecar")
-    if subprocess.run(["/usr/bin/python3", "-c",
+    if not force_private and subprocess.run(["/usr/bin/python3", "-c",
                        "import ctypes; ctypes.CDLL('libhwloc.so.15')"],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                       timeout=5).returncode == 0:
@@ -97,9 +97,10 @@ def stage(destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", type=Path, required=True)
+    parser.add_argument("--force-private", action="store_true", help="CI proof of private extraction even if system library exists")
     args = parser.parse_args()
     try:
-        print(stage(args.stage))
+        print(stage(args.stage, force_private=args.force_private))
     except (NativeDependencyHold, OSError, subprocess.SubprocessError) as error:
         print("V221_HM1_PRIVATE_HWLOC=HOLD: " + str(error), file=sys.stderr)
         raise SystemExit(73)

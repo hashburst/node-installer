@@ -41,6 +41,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libuv1t64 libssl3t64 libhwloc15 libudev1
+      - name: Exercise APT verified PRIVATE hwloc extraction even when runner has host lib
+        working-directory: installer
+        run: |
+          set -euo pipefail
+          NATIVE="$RUNNER_TEMP/hb-private-hwloc"
+          LIBDIR="$(python -B lib/v221_hwloc_sidecar.py --stage "$NATIVE" --force-private)"
+          test "$LIBDIR" = "$NATIVE/extracted/usr/lib/x86_64-linux-gnu"
+          test -f "$LIBDIR/libhwloc.so.15"
+          LD_LIBRARY_PATH="$LIBDIR" python -c "import ctypes; ctypes.CDLL('libhwloc.so.15')"
+          echo V221_PRIVATE_HWLOC_PACKAGING=PASS
       - name: Acquire verified official artifacts
         working-directory: installer
         run: python bin/hb-v221-stage --cache "$RUNNER_TEMP/lifecycle-cache" --fetch
