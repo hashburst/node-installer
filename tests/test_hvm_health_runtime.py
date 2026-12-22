@@ -193,6 +193,13 @@ class HealthRuntimeContract(unittest.TestCase):
             "control_plane_contacted=no\n"
         )
 
+        (config / f"{network}.json").write_text(
+            __import__("json").dumps({
+                "schema": 1, "network": network,
+                "protocol": {"chain_id": int(chain)},
+            }, sort_keys=True) + "\n"
+        )
+
         systemd.mkdir()
 
         unit_name = f"hashburst-hvm-{network}.service"
@@ -203,7 +210,7 @@ class HealthRuntimeContract(unittest.TestCase):
             f"Description=HashBurst HVM {network} node\n"
             "After=network-online.target\n"
             "[Service]\n"
-            f"ExecStart={runtime.resolve()}\n"
+            f"ExecStart={runtime.resolve()} -config {config / (network + '.json')}\n"
             f"Environment=HASHBURST_CHAIN_ID={chain}\n"
             f"Environment=HASHBURST_IDENTITY="
             f"{ident / 'public.env'}\n"
@@ -378,6 +385,24 @@ class HealthRuntimeContract(unittest.TestCase):
                 "runtime status digest mismatch",
                 r.stderr,
             )
+
+    def test_refuses_unconfigured_or_retargeted_hvm_binary(self):
+        with tempfile.TemporaryDirectory() as td:
+            fixture = self.fixture(td)
+            unit = fixture[3] / "hashburst-hvm-mainnet.service"
+            unit.write_text(unit.read_text().replace(" -config ", " --other-config "))
+            r=self.run_health(fixture)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("service ExecStart runtime mismatch", r.stderr)
+
+    def test_refuses_wrong_mainnet_runtime_json_chain(self):
+        with tempfile.TemporaryDirectory() as td:
+            fixture=self.fixture(td)
+            config=fixture[1] / "mainnet.json"
+            config.write_text(config.read_text().replace("4735489", "4735490"))
+            r=self.run_health(fixture)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("runtime configuration chain mismatch", r.stderr)
 
 
 if __name__ == "__main__":
