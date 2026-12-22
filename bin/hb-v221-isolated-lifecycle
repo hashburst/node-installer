@@ -91,6 +91,7 @@ LAUNCHED=1
 systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
     -p DynamicUser=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p PrivateDevices=yes \
     -p ProtectSystem=strict -p ProtectHome=yes -p NoNewPrivileges=yes \
+    -p "ReadOnlyPaths=/etc /var/lib /usr $D/src $D/cache $D/enrollment.zip" \
     -p CapabilityBoundingSet= -p RestrictNamespaces=yes \
     -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes \
     -p 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK' \

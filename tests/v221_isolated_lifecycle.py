@@ -41,7 +41,7 @@ def isolated():
     # The supervisor must mount these read-only or inaccessible, not merely
     # depend on Unix permission bits. Its private /tmp must be writable.
     for path in ('/etc', '/var/lib', '/usr', str(ROOT)):
-        require(os.statvfs(path).f_flag & os.ST_RDONLY, 'read-only system/source required')
+        require(os.statvfs(path).f_flag & os.ST_RDONLY, 'read-only mount required: '+path)
     for path in ('/run/docker.sock', '/run/systemd/private', '/run/dbus/system_bus_socket'):
         try:
             require(not stat.S_ISSOCK(os.stat(path).st_mode), 'host control socket exposed')
