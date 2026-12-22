@@ -16,7 +16,8 @@ def verify(directory):
                 and active[0]["sha256"]=="1d2a382b8ddaedd18cdd0455dfc10e8ce2fa22ded7aead3a364431e41306c836"
                 and active[0]["source_commit"]=="2a92da168bd64a274aa5fe0bdd34c351d441c424"
                 and lock["activation_authorized"] is False
-                and active[0]["state"]=="signed_release_published"\n                and pending["binding_state"]=="HOLD_UNSIGNED_CANDIDATE"
+                and active[0]["state"]=="signed_release_published"
+                and pending["binding_state"]=="HOLD_UNSIGNED_CANDIDATE"
                 and pending["signed"] is pending["activation_authorized"] is pending["automatic_production_apply"] is False
                 and pending["release_readiness"]["decision"]=="HOLD"
                 and pending["release_readiness"]["scope"]=="TECHNICAL_DISTRIBUTION_ONLY"
@@ -31,7 +32,8 @@ def verify(directory):
                 "unexpected unsigned candidate inventory")
     contents={name:ai1.read_file(directory/name) for name in NAMES}
     ai1.require(all(ai1.sha(raw)==pins[name] for name,raw in contents.items()),"candidate byte digest mismatch")
-    sums="".join(pins[n]+"  "+n+"\n" for n in sorted(NAMES)).encode()
+    sums="".join(pins[n]+"  "+n+"
+" for n in sorted(NAMES)).encode()
     ai1.require(ai1.read_file(directory/"SHA256SUMS")==sums,"candidate checksum inventory mismatch")
     manifest=ai1.load_json(contents["manifest.json"])
     provenance=ai1.load_json(contents["provenance.json"])
