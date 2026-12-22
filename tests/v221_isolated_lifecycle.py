@@ -124,8 +124,8 @@ def run(cache, enrollment_zip, root):
         native_root = Path(native_path)
         require(native_root.is_dir() and native_root.is_absolute()
                 and len(native_root.parts) == 8
-                and native_root.parts[1] == "run"
-                and native_root.parts[2].startswith("hb-v221-lifecycle.")
+                and native_root.parts[1] == "opt"
+                and native_root.parts[2].startswith("hb-v221-native.")
                 and native_root.parts[3:] ==
                 ("native", "extracted", "usr", "lib", "x86_64-linux-gnu"),
                 "unexpected native library search path")

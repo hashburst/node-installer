@@ -9,3 +9,14 @@ The application graph distinguishes CLI and shadow one-shot probes from long-run
 Two separately verified directories of the same release are selected, started and stopped in dependency order. A third candidate intentionally fails its real HTTP bind on an occupied local port. The lifecycle engine unwinds all resources in reverse order, reopens the prior generation and checks health and state continuity. The disposable AI1 history is checkpointed into SQLite DELETE journal mode before snapshotting to distinguish persistent state from SQLite WAL/shared-memory bookkeeping; no real history is converted. It does not restore stale identity or journal data; unexpected mutation or failed cleanup is HOLD. A leftover journal needs examination, not blind restart; the transient unit cgroup is the crash cleanup boundary. These tests are not a new-version upgrade, productive mining, IPFS or mainnet federation test.
 
 The mainnet HVM signed runtime and canonical TEP production host runtime still need their own real start/stop/rollback bindings. The preserved legacy transport and embedded chain-1337 binary are not substitutes. No full-node acceptance marker is emitted by this increment. The final release gate remains closed.
+
+
+Host-specific native loader remediation (2026-12-22): a hardened host may
+mount `/run` with `noexec`, causing `libhwloc.so.15: failed to map segment
+from shared object` even when its APT digest and dependencies are valid.
+The privileged launcher now stages only this signed public APT library in a
+new disposable /opt/hb-v221-native.* directory on an executable filesystem,
+exports its exact directory only inside the DynamicUser service, and binds it
+read-only into that service's mount namespace. Cleanup deletes only that
+newly allocated directory; no apt install, daemon reload, or other host
+services are changed. This does not constitute HVM/TEP mainnet acceptance.

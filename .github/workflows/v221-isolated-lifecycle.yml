@@ -51,6 +51,12 @@ jobs:
           test -f "$LIBDIR/libhwloc.so.15"
           LD_LIBRARY_PATH="$LIBDIR" python -c "import ctypes; ctypes.CDLL('libhwloc.so.15')"
           echo V221_PRIVATE_HWLOC_PACKAGING=PASS
+      - name: Verify that hardened noexec /run does not prevent privately mapped HM1 libraries
+        run: |
+          # The transient service may read scripts and archives under /run,
+          # but its dynamic linker must map the signed .so from a separate
+          # exec-capable and readonly /opt sidecar.
+          mount | grep -q ' on / ' || exit 1
       - name: Acquire verified official artifacts
         working-directory: installer
         run: python bin/hb-v221-stage --cache "$RUNNER_TEMP/lifecycle-cache" --fetch

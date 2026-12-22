@@ -26,6 +26,7 @@ UNIT=hb-v221-isolated-$(basename "$D" | cut -d. -f2)
 BEFORE=$D/before; AFTER=$D/after
 [[ $(systemctl show "$UNIT.service" -p LoadState --value) == not-found ]] || exit 64
 LAUNCHED=0
+NATIVE_ROOT=""
 snapshot() {
     local unit
     # Compare pre-existing active HashBurst units and their invocation IDs.
@@ -51,6 +52,11 @@ cleanup() {
     if [[ -f $BEFORE ]]; then
         snapshot > "$AFTER" && cmp -s "$BEFORE" "$AFTER"
         if [[ $? == 0 ]]; then echo V221_PREEXISTING_HASHBURST_SYSTEMD_CONTINUITY=PASS; else echo V221_PREEXISTING_HASHBURST_SYSTEMD_CONTINUITY=HOLD; rc=2; fi
+    fi
+    # Only the newly allocated sidecar directory is removed. Never clean
+    # arbitrary /opt paths, even if an earlier stage fails.
+    if [[ -n $NATIVE_ROOT && $NATIVE_ROOT == /opt/hb-v221-native.* && -d $NATIVE_ROOT && ! -L $NATIVE_ROOT ]]; then
+        rm -rf -- "$NATIVE_ROOT" || rc=2
     fi
     # Only the fresh private launcher input directory is removed.
     rm -rf -- "$D"
@@ -93,18 +99,33 @@ NATIVE_FLAGS=()
 if [[ $# == 4 && $4 == --verify-private-hwloc ]]; then
     NATIVE_FLAGS=(--force-private)
 fi
-NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$D/native" "${NATIVE_FLAGS[@]}")
+# /run is noexec on some hardened hosts. Native ELF libraries must be
+# mapped from an executable filesystem, while the service still sees them
+# read-only. This is a new, ephemeral root-owned /opt directory, never an
+# installed package or a modification of an existing HashBurst tree.
+NATIVE_ROOT=$(mktemp -d /opt/hb-v221-native.XXXXXXXX)
+chmod 755 "$NATIVE_ROOT"
+# Refuse an executable sidecar under noexec (rather than weakening mount policy).
+MOUNT_OPTS=$(findmnt -no OPTIONS --target "$NATIVE_ROOT")
+if [[ ",$MOUNT_OPTS," == *,noexec,* ]]; then
+    echo V221_NATIVE_LIBRARY_EXEC_MOUNT=HOLD
+    exit 73
+fi
+NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$NATIVE_ROOT/native" "${NATIVE_FLAGS[@]}")
 if [[ -n $NATIVE_LIBRARY_DIR ]]; then
-    [[ $NATIVE_LIBRARY_DIR == "$D/native/extracted/usr/lib/x86_64-linux-gnu" ]] || exit 73
+    [[ $NATIVE_LIBRARY_DIR == "$NATIVE_ROOT/native/extracted/usr/lib/x86_64-linux-gnu" ]] || exit 73
     # Only public system-library sidecar bytes; no identities or host paths.
-    chmod -R a+rX "$D/native"
+    chmod -R a+rX "$NATIVE_ROOT/native"
     echo V221_HM1_PRIVATE_HWLOC=PASS
+else
+    rmdir "$NATIVE_ROOT"
+    NATIVE_ROOT=""
 fi
 LAUNCHED=1
 systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
     -p DynamicUser=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p PrivateDevices=yes \
     -p ProtectSystem=strict -p ProtectHome=yes -p NoNewPrivileges=yes \
-    -p "ReadOnlyPaths=/etc /var/lib /usr $D/src $D/cache $D/enrollment.zip -$D/native" \
+    -p "ReadOnlyPaths=/etc /var/lib /usr $D/src $D/cache $D/enrollment.zip ${NATIVE_ROOT:+$NATIVE_ROOT}" \
     -p CapabilityBoundingSet= -p RestrictNamespaces=yes \
     -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes \
     -p 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK' \
