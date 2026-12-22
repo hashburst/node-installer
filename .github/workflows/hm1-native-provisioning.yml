@@ -65,12 +65,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hashburst/node
-          ref: 4d04740714a29d58e3aaf78f5c3adb2c957bce11
-          path: r4-node-v021-source
+          ref: 2a92da168bd64a274aa5fe0bdd34c351d441c424
+          path: r4-node-v022-source
           persist-credentials: false
       - name: Install isolated composition test drivers
         run: python -m pip install pexpect==4.9.0 playwright==1.56.0
       - name: R4 five-runtime coexistence and read-only shadow (loopback only)
         run: |
           set -euo pipefail
-          sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 240s "$1" -B -m tests.v221_r4_runtime_coexistence "$2" "$3" "$4" "$5"' _ "$(command -v python)" "$RUNNER_TEMP/r3-cache" "$PWD/r4-node-v021-source" "$RUNNER_TEMP/hb-native/HashburstMiner" "$(id -un)"
+          sudo unshare --net bash -ec 'ip link set lo up; timeout -k 5s 240s "$1" -B -m tests.v221_r4_runtime_coexistence "$2" "$3" "$4" "$5"' _ "$(command -v python)" "$RUNNER_TEMP/r3-cache" "$PWD/r4-node-v022-source" "$RUNNER_TEMP/hb-native/HashburstMiner" "$(id -un)"

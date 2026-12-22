@@ -144,7 +144,7 @@ def integrated(cache, official_source, binary, user):
         enroll = node.extract_enrollment(git("show", node.SOURCE+":"+node.ENROLLMENT), root/"enroll")
         pw = secrets.token_hex(32)
         ns, np = node.init_identity(enroll, state, "node", pw)
-        installed = install_node(source, runtime, state).resolve()
+        installed = install_node(source, runtime, state, version="v0.2.2").resolve()
         node.verify_installed(source, installed)
         initial = node.status(installed, ns, np, enroll, pw)
         state_before = node.tree_snapshot(state)
