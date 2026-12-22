@@ -12,11 +12,11 @@ def verify(directory):
     pending=ai1.load_json((ROOT/"distribution/v221-node-successor-candidate.json").read_bytes())
     lock=ai1.load_json((ROOT/"distribution/v221-artifact-lock.json").read_bytes())
     active=[a for a in lock["assets"] if a["repository"]=="hashburst/node"]
-    ai1.require(len(active)==1 and active[0]["tag"]==pending["current_release"]=="v0.2.1"
-                and active[0]["sha256"]==pending["current_archive_sha256"]
-                and active[0]["source_commit"]==pending["current_source_commit"]
+    ai1.require(len(active)==1 and active[0]["tag"]==pending["candidate_release"]=="v0.2.2"
+                and active[0]["sha256"]=="1d2a382b8ddaedd18cdd0455dfc10e8ce2fa22ded7aead3a364431e41306c836"
+                and active[0]["source_commit"]=="2a92da168bd64a274aa5fe0bdd34c351d441c424"
                 and lock["activation_authorized"] is False
-                and pending["binding_state"]=="HOLD_UNSIGNED_CANDIDATE"
+                and active[0]["state"]=="signed_release_published"\n                and pending["binding_state"]=="HOLD_UNSIGNED_CANDIDATE"
                 and pending["signed"] is pending["activation_authorized"] is pending["automatic_production_apply"] is False
                 and pending["release_readiness"]["decision"]=="HOLD"
                 and pending["release_readiness"]["scope"]=="TECHNICAL_DISTRIBUTION_ONLY"
@@ -48,7 +48,7 @@ def verify(directory):
             "technical_release_scope":"TECHNICAL_DISTRIBUTION_ONLY",
             "stakeholder_proofs_required_for_distribution":False,
             "production_operation_decision":"NOT_EVALUATED",
-            "signed":False,"automatic_production_apply":False,"installer_binding_changed":False}
+            "signed":False,"automatic_production_apply":False,"installer_binding_changed":True}
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

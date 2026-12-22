@@ -80,31 +80,30 @@ class R4Preservation(unittest.TestCase):
         print("V220_RUNTIME_SOURCE_PRESERVATION=PASS")
         print("V220_BASELINE_TRACKED_FILES_VERIFIED="+str(checked))
 
-    def test_successor_candidate_not_an_active_binding(self):
+    def test_published_successor_and_historical_candidate_kept_separate(self):
         lock=json.loads((ROOT/"distribution/v221-artifact-lock.json").read_bytes())
         composition=json.loads((ROOT/"distribution/HASHBURST-NODE-INSTALLER-V2.2.1-COMPOSITION.json").read_bytes())
         pending=json.loads((ROOT/"distribution/v221-node-successor-candidate.json").read_bytes())
         node=[a for a in lock["assets"] if a["repository"]=="hashburst/node"]
         self.assertEqual(len(node),1)
         active=node[0]
-        self.assertEqual(active["tag"],pending["current_release"])
-        self.assertEqual(active["source_commit"],pending["current_source_commit"])
-        self.assertEqual(active["sha256"],pending["current_archive_sha256"])
+        self.assertEqual(active["tag"],"v0.2.2")
+        self.assertEqual(active["source_commit"],"2a92da168bd64a274aa5fe0bdd34c351d441c424")
+        self.assertEqual(active["sha256"],"1d2a382b8ddaedd18cdd0455dfc10e8ce2fa22ded7aead3a364431e41306c836")
+        self.assertEqual(active["state"],"signed_release_published")
         self.assertEqual(composition["components"]["node"]["release"],active["tag"])
         self.assertEqual(composition["components"]["node"]["archive_sha256"],active["sha256"])
-        self.assertNotEqual(pending["candidate_release"],active["tag"])
-        self.assertNotIn(pending["candidate_source_commit"],[a.get("source_commit") for a in lock["assets"]])
+        self.assertNotEqual(pending["candidate_source_commit"],active["source_commit"])
         self.assertEqual(pending["binding_state"],"HOLD_UNSIGNED_CANDIDATE")
         for field in ("signed","activation_authorized","automatic_production_apply"):
             self.assertIs(pending[field],False)
-        self.assertRegex(pending["candidate_source_tree"],r"^[0-9a-f]{40}$")
-        self.assertRegex(pending["candidate_ci_artifact_zip_sha256"],r"^[0-9a-f]{64}$")
-        self.assertEqual(pending["candidate_runtime_evidence"]["NODE_V022_CANDIDATE_RELEASE_SIGNATURE"],
-                         "NOT_AUTHORIZED_NOT_TESTED")
-        self.assertNotEqual(pending["candidate_source_commit"],pending["prior_candidate"]["candidate_source_commit"])
-        self.assertIs(lock["activation_authorized"],False)
-        self.assertIs(composition["policy"]["automatic_production_apply"],False)
-        print("R4_NODE_UNSIGNED_CANDIDATE_QUARANTINED=PASS")
+        hm1=[a for a in lock["assets"] if a["repository"]=="hashburst/HashburstMiner"]
+        self.assertEqual(len(hm1),1)
+        self.assertEqual(hm1[0]["state"],"signed_release_published")
+        self.assertEqual(hm1[0]["sha256"],"4e30e0aa56c442e8dee171c0e84ec8aaf0e52c30752ea858ccb3c00d32de577c")
+        self.assertFalse(lock["activation_authorized"])
+        self.assertFalse(composition["policy"]["automatic_production_apply"])
+        print("R4_NODE_HM1_SIGNED_PUBLIC_BINDING=PASS")
 
     @unittest.skipUnless(os.environ.get("HB_R4_RELEASE_CACHE"),"locked official artifacts required")
     def test_real_inactive_generations_rollback_and_failed_upgrade(self):
@@ -134,10 +133,10 @@ class R4Preservation(unittest.TestCase):
             for generation in (first,second):
                 receipt=json.loads((workspace/generation/"PREPARED.json").read_bytes())
                 self.assertIs(receipt["activation_authorized"],False)
-                self.assertEqual(len(receipt["assets"]),4)
+                self.assertEqual(len(receipt["assets"]),5)
             broken=root/"broken-cache"
             shutil.copytree(cache,broken)
-            archive=broken/"HashBurst-Node-v0.2.1.tar.gz"
+            archive=broken/"HashBurst-Node-v0.2.2.tar.gz"
             with archive.open("ab") as f: f.write(b"tamper")
             self.assertNotEqual(run("--cache",broken,check=False).returncode,0)
             self.assertEqual(selection(),second_state)

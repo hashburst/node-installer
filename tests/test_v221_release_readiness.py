@@ -17,7 +17,7 @@ class Candidate(unittest.TestCase):
         self.assertIs(value["stakeholder_proofs_required_for_distribution"],False)
         self.assertEqual(value["production_operation_decision"],"NOT_EVALUATED")
         self.assertFalse(value["signed"])
-        self.assertFalse(value["installer_binding_changed"])
+        self.assertTrue(value["installer_binding_changed"])
 
     def test_tampering_and_unexpected_signature_refused(self):
         for name in (CANDIDATE,"manifest.json","provenance.json","sbom.cdx.json","SHA256SUMS","release-payload.sig"):

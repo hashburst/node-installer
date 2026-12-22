@@ -69,7 +69,7 @@ class NodeSignedAcceptanceTests(unittest.TestCase):
             subprocess.run([sys.executable, str(ROOT/"bin/hb-v221-prepare"), "--cache",
                             os.environ["HB_NODE_RELEASE_CACHE"], "--target", str(prepared)],
                            check=True, stdout=subprocess.DEVNULL)
-            release = prepared/"node"/"HashBurst-Node-v0.2.1"
+            release = prepared/"node"/"HashBurst-Node-v0.2.2"
             enroll = extract_enrollment(raw, root/"vendor")
             pw, cpw = secrets.token_hex(32), secrets.token_hex(32)
             node, np = init_identity(enroll, root, "node", pw)

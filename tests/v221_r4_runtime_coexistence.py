@@ -1,6 +1,6 @@
 """One loopback namespace, five real components, no configuration apply.
 
-Node v0.2.1 is signed; TEP is its bundled testnet peer, WebApp is its released
+Node v0.2.2 is signed; TEP is its bundled testnet peer, WebApp is its released
 browser build, AI1 is official shadow, and HM1 is the accepted source build.
 Pool, economic, registration and payout inputs are disposable fixtures.
 No upgrade/rollback, production enrollment, productive mining or ownership
@@ -138,7 +138,7 @@ def integrated(cache, official_source, binary, user):
         subprocess.run([sys.executable, "-B", str(ROOT/"bin/hb-v221-prepare"), "--cache",
             str(cache), "--target", str(prepared)], check=True, stdout=subprocess.DEVNULL, timeout=60)
         prepared_before = node.tree_snapshot(prepared)
-        source = prepared/"node"/"HashBurst-Node-v0.2.1"
+        source = prepared/"node"/"HashBurst-Node-v0.2.2"
         runtime, state = root/"runtime", root/"node-state"
         state.mkdir(mode=0o700)
         enroll = node.extract_enrollment(git("show", node.SOURCE+":"+node.ENROLLMENT), root/"enroll")

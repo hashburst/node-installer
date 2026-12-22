@@ -1,7 +1,7 @@
 """Acceptance of the signed Node package on disposable Linux state only.
 
 No real enrollment, production service, network or mining operations.
-The rollback predecessor is the actual v0.2.0 tag source, not a fake directory.
+The rollback predecessor is the verified v0.2.1 source, not a fake directory.
 """
 import hashlib
 import io
@@ -22,9 +22,9 @@ from lib.v221_node_runtime import install_node
 from lib.v221_node_signature import verify, PIN
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = "4d04740714a29d58e3aaf78f5c3adb2c957bce11"
-PREDECESSOR = "05f5a4ece5a2a1eed4ec03731aa0aeaaca123bc4"
-ARCHIVE = "HashBurst-Node-v0.2.1.tar.gz"
+SOURCE = "2a92da168bd64a274aa5fe0bdd34c351d441c424"
+PREDECESSOR = "4d04740714a29d58e3aaf78f5c3adb2c957bce11"
+ARCHIVE = "HashBurst-Node-v0.2.2.tar.gz"
 ENROLLMENT = "vendor/enrollment/HashBurst-Enrollment-0.2.0-dev3.zip"
 ENROLLMENT_SHA = "9c6ba3434f5a14dee2bb7bdd8e1b6e87f44418a47e03a0437feda147521ccd73"
 PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
@@ -37,16 +37,16 @@ def verified_package(cache):
     entries = [a for a in lock["assets"] if a["repository"] == "hashburst/node"]
     require(lock["activation_authorized"] is False and len(entries) == 1, "Node lock mismatch")
     entry, component = entries[0], comp["components"]["node"]
-    require(entry["tag"] == component["release"] == "v0.2.1"
+    require(entry["tag"] == component["release"] == "v0.2.2"
             and entry["source_commit"] == component["source_commit"] == SOURCE
             and component["public_key_der_sha256"] == PIN and entry["asset"] == ARCHIVE
             and entry["sha256"] == component["archive_sha256"], "Node composition mismatch")
-    payload = verify(cache, SOURCE)
+    payload = verify(cache, SOURCE, "v0.2.2")
     require(payload["assets"][ARCHIVE] == entry["sha256"], "Node signed asset mismatch")
     manifest = load_json(read_file(cache/"manifest.json"))
     provenance = load_json(read_file(cache/"provenance.json"))
     require(manifest["schema"] == "hashburst-node-release-manifest-v1"
-            and manifest["artifact"] == ARCHIVE and manifest["release"] == "v0.2.1"
+            and manifest["artifact"] == ARCHIVE and manifest["release"] == "v0.2.2"
             and manifest["source_commit"] == SOURCE and manifest["sha256"] == entry["sha256"]
             and manifest["size"] == (cache/ARCHIVE).stat().st_size
             and manifest["signature_required"] is True
@@ -232,14 +232,14 @@ def run_acceptance(cache, official_source, predecessor):
     verified_package(cache)
     official, git = checked_source(official_source, SOURCE)
     prior, _ = checked_source(predecessor, PREDECESSOR)
-    with tempfile.TemporaryDirectory(prefix="hb-node-v021-isolated-") as directory:
+    with tempfile.TemporaryDirectory(prefix="hb-node-v022-isolated-") as directory:
         root = Path(directory)
         os.umask(0o077)
         enroll = extract_enrollment(git("show", SOURCE+":"+ENROLLMENT), root/"enroll")
         prepared = root/"prepared"
         subprocess.run([sys.executable, str(ROOT/"bin/hb-v221-prepare"), "--cache", str(cache),
                         "--target", str(prepared)], check=True, stdout=subprocess.DEVNULL, timeout=60)
-        source = prepared/"node"/"HashBurst-Node-v0.2.1"
+        source = prepared/"node"/"HashBurst-Node-v0.2.2"
         require(source.is_dir() and not source.is_symlink(), "prepared signed Node package missing")
         runtime, state = root/"runtime", root/"state"
         state.mkdir(mode=0o700)
@@ -252,8 +252,8 @@ def run_acceptance(cache, official_source, predecessor):
 
         # Real official predecessor tag source; v0.2.0 distribution remains
         # unauthorized. Install only in this disposable sandbox.
-        package_run(prior, "install-v0.2.0.sh", runtime, state)
-        previous = runtime/"releases/v0.2.0"
+        package_run(prior, "install-v0.2.1.sh", runtime, state)
+        previous = runtime/"releases/v0.2.1"
         require((runtime/"current").resolve() == previous, "predecessor selection failed")
         verify_installed(prior, previous)
         previous_before = tree_snapshot(previous)
@@ -288,13 +288,13 @@ def run_acceptance(cache, official_source, predecessor):
         prior_rows = journal_rows(journal)
         require(len(prior_rows) == 1, "initial journal not persisted")
         prior_state = tree_snapshot(state)
-        current = install_node(source, runtime, state)
+        current = install_node(source, runtime, state, version="v0.2.2")
         installed = current.resolve()
-        require(installed == runtime/"releases/v0.2.1" and tree_snapshot(state) == prior_state,
+        require(installed == runtime/"releases/v0.2.2" and tree_snapshot(state) == prior_state,
                 "upgrade modified persistent state")
         verify_installed(source, installed)
         installed_before = tree_snapshot(installed)
-        policy = load_json((installed/"release/production-policy-v0.2.1.json").read_bytes())
+        policy = load_json((installed/"release/production-policy-v0.2.2.json").read_bytes())
         require(policy["automatic_production_apply"] is False and policy["production_apply_eligible"] is False,
                 "production apply policy violation")
         live_status = status(installed, ns, np, enroll, npw)
@@ -318,13 +318,13 @@ def run_acceptance(cache, official_source, predecessor):
         pending.mkdir()
         (pending/"pre-state.json").write_text("{}")
         pending_before = tree_snapshot(state)
-        package_run(source, "rollback-v0.2.1.sh", runtime, state, rc=5)
+        package_run(source, "rollback-v0.2.2.sh", runtime, state, rc=5)
         require(current.resolve() == installed and tree_snapshot(state) == pending_before,
                 "blocked rollback modified state")
         (pending/"pre-state.json").unlink()
         pending.rmdir()
         require(tree_snapshot(state) == before_rollback, "fixture cleanup mutated state")
-        package_run(source, "rollback-v0.2.1.sh", runtime, state)
+        package_run(source, "rollback-v0.2.2.sh", runtime, state)
         require(current.resolve() == previous and tree_snapshot(state) == before_rollback,
                 "rollback mutated persistent state")
         status(previous, ns, np, enroll, npw)
@@ -335,9 +335,9 @@ def run_acceptance(cache, official_source, predecessor):
                 "release tree modified during acceptance")
         # A re-install of an existing release is refused by the official script.
         # It must leave the rolled-back selection and state untouched.
-        package_run(source, "install-v0.2.1.sh", runtime, state, rc=4)
+        package_run(source, "install-v0.2.2.sh", runtime, state, rc=4)
         require(current.resolve() == previous and tree_snapshot(state) == before_rollback,
                 "duplicate install modified selection or state")
-        metadata_ok = (live_status["version"] == "0.2.1"
+        metadata_ok = (live_status["version"] == "0.2.2"
                        and live_status["control_plane"]["signed_intents"] is True)
         return metadata_ok, live_status["version"], live_status["control_plane"]["signed_intents"]
