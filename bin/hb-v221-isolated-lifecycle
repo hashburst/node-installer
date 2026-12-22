@@ -12,7 +12,7 @@ PYTHON=${HB_LIFECYCLE_PYTHON:-$(command -v python3)}
 [[ $SHA =~ ^[0-9a-f]{40}$ ]] || exit 64
 # Avoid running a changed checkout under root. Git archive below includes only committed bytes.
 git -c safe.directory="$ROOT" -C "$ROOT" rev-parse HEAD | grep -Fxq "$SHA"
-[[ -z $(git -c safe.directory="$ROOT" -C "$ROOT" status --porcelain --untracked-files=all) ]]
+[[ -z $(git --no-optional-locks -c safe.directory="$ROOT" -C "$ROOT" status --porcelain --untracked-files=all) ]]
 [[ -d $CACHE && -f $ENROLL && ! -L $ENROLL ]]
 [[ $(sha256sum "$ENROLL" | cut -d' ' -f1) == 9c6ba3434f5a14dee2bb7bdd8e1b6e87f44418a47e03a0437feda147521ccd73 ]]
 "$PYTHON" -c 'import cryptography, pexpect'
@@ -42,6 +42,11 @@ cleanup() {
     set +e
     if [[ $LAUNCHED == 1 ]]; then
         if systemctl is-active --quiet "$UNIT.service"; then systemctl stop "$UNIT.service" || rc=2; fi
+        if [[ $rc != 0 ]]; then
+            echo "V221_TRANSIENT_UNIT_EXIT=$rc"
+            journalctl -u "$UNIT.service" --no-pager -o cat -n 40 \
+                --grep="Failed (to set up mount|at step|to mount|to set up namespace)|status=226/NAMESPACE|Failed to set up user" || true
+        fi
     fi
     if [[ -f $BEFORE ]]; then
         snapshot > "$AFTER" && cmp -s "$BEFORE" "$AFTER"
@@ -89,7 +94,7 @@ systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
     -p CapabilityBoundingSet= -p RestrictNamespaces=yes \
     -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectControlGroups=yes \
     -p 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK' \
-    -p 'InaccessiblePaths=-/run/docker.sock -/run/systemd -/run/dbus -/etc/hashburst -/etc/hashburst-release -/etc/hashburst-control -/etc/hashburst-deployment-agent -/var/lib/hashburst -/var/lib/hashburst-actions -/var/lib/hashburst-deployment-agent -/opt/hashburst -/opt/hashburst-production-control -/opt/hashburst-poc-v2 -/opt/hashburst-toolchains' \
+    -p 'InaccessiblePaths=-/run/docker.sock -/run/systemd/private -/run/dbus/system_bus_socket -/etc/hashburst -/etc/hashburst-release -/etc/hashburst-control -/etc/hashburst-deployment-agent -/var/lib/hashburst -/var/lib/hashburst-actions -/var/lib/hashburst-deployment-agent -/opt/hashburst -/opt/hashburst-production-control -/opt/hashburst-poc-v2 -/opt/hashburst-toolchains' \
     -p RuntimeMaxSec=540 -p TimeoutStopSec=15 -p KillMode=control-group \
     -p CPUQuota=200% -p MemoryMax=2500M -p TasksMax=128 \
     -p "WorkingDirectory=$D/src" --setenv=HB_LIFECYCLE_SANDBOX=1 \
