@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transactional composition and explicit Node executable installation. Never starts host services."""
+"""Transactional composition; explicit private persistent service control."""
 import argparse,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tempfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -143,6 +143,10 @@ def transaction(root,cache=None,fetch=False,rollback=False,install_node_runtime=
 
 if __name__=="__main__":
     os.umask(0o077)
+    if len(sys.argv)>1 and sys.argv[1]=="--persistent":
+        from lib.v221_persistent_bootstrap import main
+        main(sys.argv[2:])
+        raise SystemExit(0)
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--workspace",required=True)
     p.add_argument("--cache")

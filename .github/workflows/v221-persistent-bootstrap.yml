@@ -1,0 +1,30 @@
+name: v2.2.1 persistent private bootstrap transaction contract
+on:
+  pull_request:
+  push:
+    paths:
+      - 'bin/hb-v221-bootstrap'
+      - 'lib/v221_persistent_bootstrap.py'
+      - 'lib/v221_persistent_runtime.py'
+      - 'tests/test_v221_persistent_bootstrap.py'
+      - '.github/workflows/v221-persistent-bootstrap.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install cryptography==50.0.2
+          python -m unittest -v tests.test_v221_persistent_bootstrap
+          python -m py_compile lib/v221_persistent_runtime.py lib/v221_persistent_bootstrap.py bin/hb-v221-bootstrap
+          python bin/hb-v221-bootstrap --persistent --help
+          echo V221_PERSISTENT_CONTROLLER_CONTRACT=PASS
+          echo V221_PERSISTENT_REAL_HOST_ACCEPTANCE=NOT_TESTED_IN_FIXTURE
