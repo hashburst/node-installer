@@ -14,6 +14,7 @@ import signal
 import shutil
 import stat
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -222,6 +223,12 @@ def run(cache, enrollment_zip, root):
         config['colors'] = False
         config['log-file'] = str(root/'hm1-private.log')
         case = Case(hmstate, cache, config)
+        # Only the disposable fixture database: close its WAL before the
+        # strict all-file snapshot, so read-only SQLite access cannot create
+        # ephemeral -shm/-wal files. Never migrate a real worker history.
+        with contextlib.closing(sqlite3.connect(case.history)) as db:
+            require(db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]==0, "fixture WAL busy")
+            require(db.execute("PRAGMA journal_mode=DELETE").fetchone()[0]=="delete", "fixture journal mode")
         expected = node.status(generations['one']/'node/HashBurst-Node-v0.2.2', ns,np,enroll,pw)['node_id']
         @contextlib.contextmanager
         def node_role(g):
@@ -307,8 +314,15 @@ def run(cache, enrollment_zip, root):
                  Role('hm1',('node',),hm1_role), Role('ai1-shadow',('hm1',),ai1_role),
                  Role('hb-files',(),files_role), Role('aggregator',('hb-files',),aggregator),
                  Role('webapp',('tep-testnet','aggregator'),web_role)]
-        continuity = lambda: node.tree_snapshot(state)
-        before = continuity()
+        before = node.tree_snapshot(state)
+        def continuity():
+            current = node.tree_snapshot(state)
+            if current != before:
+                # Paths are generated solely by this isolated synthetic run.
+                # Never report contents, hashes, keys, or credentials.
+                changed = sorted(k for k in current.keys() | before.keys() if current.get(k)!=before.get(k))
+                print("V221_DISPOSABLE_STATE_DIFF="+json.dumps(changed),flush=True)
+            return current
         journal = root/'journal'
         journal.mkdir(mode=0o700)
         with Lifecycle(journal,roles,continuity).session() as ctl:
