@@ -76,6 +76,19 @@ def build(root, out, commit):
             or policy["preserve_hvm"] is not True
             or policy["preserve_hb_files"] is not True):
         raise ValueError("distribution policy boundary violated")
+    declared = dict((p, b) for p, _, b in data).get(
+        "distribution/V221-FULLNODE-TECHNICAL-ACCEPTANCE.json")
+    acceptance_ready = False
+    if declared is not None:
+        acceptance = json.loads(declared)
+        required = ("hvm_signed_runtime", "tep_mainnet_host_runtime",
+                    "node_signed_runtime", "ai1_shadow", "hm1_signed_native",
+                    "hb_files_runtime", "aggregator_runtime", "webapp_static",
+                    "integrated_host_start_stop_rollback")
+        acceptance_ready = (acceptance.get("schema") ==
+            "hashburst-v221-fullnode-operational-acceptance-v1"
+            and all(acceptance.get(k) == "PASS" for k in required)
+            and acceptance.get("automatic_production_apply") is False)
     out.mkdir(mode=0o700, parents=True)
     package = out / ARCHIVE
     try:
@@ -98,6 +111,8 @@ def build(root, out, commit):
             "archive_sha256": sha(package.read_bytes()),
             "files": {p: {"mode": m, "sha256": sha(b)} for p, m, b in data},
             "automatic_production_apply": False,
+            "fullnode_host_lifecycle_acceptance": "PASS" if acceptance_ready else "NOT_TESTED",
+            "technical_distribution_gate": bool(acceptance_ready),
         }
         (out / "manifest.json").write_bytes(canonical(manifest))
         provenance = {
