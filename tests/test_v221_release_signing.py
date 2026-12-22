@@ -19,7 +19,9 @@ class Signature(unittest.TestCase):
                 "version": "v2.2.1", "source_commit": commit,
                 "source_tree": "b"*40, "archive": signer.ASSETS[0],
                 "archive_sha256": signer.sha(archive.read_bytes()),
-                "automatic_production_apply": False
+                "automatic_production_apply": False,
+                "fullnode_host_lifecycle_acceptance": "PASS",
+                "technical_distribution_gate": True
             }
             provenance = {
                 "schema": "hashburst-installer-v221-release-provenance-v1",
@@ -39,6 +41,16 @@ class Signature(unittest.TestCase):
                 serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                 serialization.NoEncryption()))
             private.chmod(0o600)
+            original = manifest.copy()
+            manifest["fullnode_host_lifecycle_acceptance"] = "NOT_TESTED"
+            (root/"manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "lifecycle acceptance"):
+                signer.sign(root, private, commit, pin=pin)
+            manifest = original
+            (root/"manifest.json").write_text(json.dumps(manifest))
+            (root/"SHA256SUMS").write_text("".join(
+                signer.sha((root/name).read_bytes())+"  "+name+"\n"
+                for name in sorted(signer.ASSETS[:-1])))
             signer.sign(root, private, commit, pin=pin)
             self.assertEqual(signer.verify(root, commit, pin=pin)["release"], "v2.2.1")
             with self.assertRaisesRegex(ValueError, "overwrite"):

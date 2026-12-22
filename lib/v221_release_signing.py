@@ -34,6 +34,9 @@ def unsigned(root, commit):
     root = Path(root)
     manifest = json.loads(content(root, "manifest.json"))
     provenance = json.loads(content(root, "provenance.json"))
+    if (manifest.get("fullnode_host_lifecycle_acceptance") != "PASS"
+            or manifest.get("technical_distribution_gate") is not True):
+        raise ValueError("Full Node host lifecycle acceptance not verified")
     if (manifest.get("schema") != "hashburst-installer-v221-release-manifest-v1"
             or manifest.get("version") != "v2.2.1"
             or manifest.get("source_commit") != commit
