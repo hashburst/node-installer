@@ -116,6 +116,22 @@ def run(cache, enrollment_zip, root):
     root = Path(root)
     env = dict(PATH='/usr/sbin:/usr/bin:/sbin:/bin', HOME=str(root), LANG='C.UTF-8',
                PYTHONDONTWRITEBYTECODE='1', TMPDIR=str(root))
+    # The privileged launcher may supply a verified APT hwloc library under
+    # its transient /run directory. Preserve that path ONLY inside this
+    # already isolated service, never in the root launcher or host units.
+    native_path = os.environ.get("LD_LIBRARY_PATH", "")
+    if native_path:
+        native_root = Path(native_path)
+        require(native_root.is_dir() and native_root.is_absolute()
+                and len(native_root.parts) == 7
+                and native_root.parts[1] == "run"
+                and native_root.parts[2].startswith("hb-v221-lifecycle.")
+                and native_root.parts[3:] ==
+                ("native", "extracted", "usr", "lib", "x86_64-linux-gnu"),
+                "unexpected native library search path")
+        require(os.statvfs(native_path).f_flag & os.ST_RDONLY,
+                "native library source is not read-only")
+        env["LD_LIBRARY_PATH"] = native_path
     # Three separately prepared immutable generations of the same official
     # release. This is a generation transition, not a new-version upgrade.
     node.verified_package(cache)
