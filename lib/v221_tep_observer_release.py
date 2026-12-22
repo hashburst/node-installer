@@ -1,12 +1,14 @@
-"""Verify the merged TEP observer candidate separately from released transport.
+"""Verify and stage the published TEP checkpoint observer, not live federation.
 
-The candidate verifier never stages executable files, authorizes a release, or
-asserts live federation. A separately verified published release is required
-before promotion into the Installer's active artifact lock or a host role.
+The public release digest was independently admitted with GitHub build and SBOM
+attestations. Offline consumers verify the exact bytes and nested inventories;
+offline verification itself is not a new verification of GitHub attestations.
 """
 from pathlib import Path, PurePosixPath
 import argparse
-import re
+import json
+import os
+import shutil
 
 from lib.v221_ai1_release import load_json, read_file, require, sha
 from lib.v221_tep_runtime import unpack
@@ -17,29 +19,37 @@ VERSION = "1.0.1-mainnet-observer"
 INNER = f"tep-v{VERSION}.tar.gz"
 BUNDLE = f"tep-v{VERSION}-bundle.tar.gz"
 SOURCE = "7fe17c1b9cf8ea0373496af3e75d0afcd53f5e81"
+DIGEST = "2a8572ceacb0e71e7100cb63fdab52994ec611ece4c086dff0067ef8167ca74e"
+SIZE = 40878
+URL = f"https://github.com/{REPO}/releases/download/v{VERSION}/{BUNDLE}"
 
 
-def candidate_pin():
+def release_pin():
     lock = load_json((ROOT / "distribution/v221-artifact-lock.json").read_bytes())
-    p = lock["tep_observer_candidate"]
+    p = lock["tep_observer"]
     require(lock["activation_authorized"] is False
             and p["repository"] == REPO and p["tag"] == "v" + VERSION
             and p["asset"] == BUNDLE and p["source_commit"] == SOURCE
-            and p["state"] == "ci_candidate_not_admitted_as_release"
+            and p["state"] == "attested_release_published"
+            and p["source_ref"] == "refs/heads/main"
+            and p["signer_workflow"] == ".github/workflows/mainnet-observer-candidate.yml"
+            and p["live_federation_verified"] is False
+            and p["size"] == SIZE
+            and p["release_id"] == 493033182 and p["release_asset_id"] == 922239278
             and p["scope"] == "checkpoint-observer"
             and p["production_activation_authorized"] is False
-            and re.fullmatch(r"[a-f0-9]{64}", p["sha256"]),
-            "TEP observer candidate lock mismatch")
+            and p["sha256"] == DIGEST,
+            "TEP observer release lock mismatch")
     require(sum(a["repository"] == REPO for a in lock["assets"]) == 1
             and next(a for a in lock["assets"] if a["repository"] == REPO)["tag"] == "v1.0.0-mainnet",
             "legacy TEP release binding changed")
     return p
 
 
-def verify_candidate(bundle):
-    pin = candidate_pin()
-    raw = read_file(bundle)
-    require(sha(raw) == pin["sha256"], "TEP observer candidate digest mismatch")
+def verify_release(bundle):
+    pin = release_pin()
+    raw = read_file(bundle, maximum=SIZE)
+    require(len(raw) == pin["size"] and sha(raw) == pin["sha256"], "TEP observer release digest mismatch")
     outer = unpack(raw)
     require(set(outer) == {INNER, "sbom.spdx.json", "provenance.json", "release-manifest.json"},
             "TEP observer bundle membership mismatch")
@@ -74,12 +84,55 @@ def verify_candidate(bundle):
     return files
 
 
+def stage_release(bundle, destination):
+    """Populate an absent destination with exact verified source, never run it."""
+    files = verify_release(bundle)
+    dest = Path(destination).absolute()
+    parent = dest.parent
+    require(parent.resolve(strict=True) == parent and parent.is_dir()
+            and parent.stat().st_uid == os.geteuid()
+            and not parent.stat().st_mode & 0o022, "trusted stage parent required")
+    require(not dest.exists() and not dest.is_symlink(), "stage already exists")
+    dest.mkdir(mode=0o700)  # exclusive creation; no existing tree is modified
+    try:
+        # Only the canonical Python package is admitted into the runtime tree.
+        for name, data in sorted(files.items()):
+            if not name.startswith("src/hashburst_tep/"):
+                continue
+            out = dest / name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("xb") as f:
+                f.write(data)
+            out.chmod(0o444)
+        receipt = {"source_commit": SOURCE, "sha256": DIGEST,
+                   "scope": "checkpoint-observer", "production_activation": False,
+                   "live_federation_verified": False}
+        (dest / "RELEASE.json").write_text(json.dumps(receipt, sort_keys=True) + "\n")
+        (dest / "RELEASE.json").chmod(0o444)
+        for directory in sorted((p for p in dest.rglob("*") if p.is_dir()), reverse=True):
+            directory.chmod(0o555)
+        dest.chmod(0o555)
+    except BaseException:
+        dest.chmod(0o700)
+        for directory in dest.rglob("*"):
+            if directory.is_dir():
+                directory.chmod(0o700)
+        shutil.rmtree(dest)
+        raise
+    return dest
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("--stage", type=Path)
     args = parser.parse_args()
-    verify_candidate(args.bundle)
-    print("V221_TEP_MERGED_OBSERVER_CANDIDATE_BYTES=PASS")
-    print("V221_TEP_OBSERVER_INDEPENDENT_ATTESTATION=NOT_TESTED")
-    print("V221_TEP_OBSERVER_OFFICIAL_RELEASE_BINDING=HOLD")
-    print("V221_ONE_PASS_RELEASE_AUTHORIZED=NO")
+    if args.stage:
+        stage_release(args.bundle, args.stage)
+        print("V221_TEP_OFFICIAL_OBSERVER_SOURCE_STAGED=PASS")
+    else:
+        verify_release(args.bundle)
+    print("V221_TEP_OBSERVER_OFFICIAL_RELEASE_BYTES=PASS")
+    print("V221_TEP_OBSERVER_OFFLINE_ATTESTATION_RECHECK=NOT_TESTED")
+    print("V221_TEP_LIVE_FEDERATION=NOT_TESTED")
+    print("PRODUCTION_ACTIVATION=NO")

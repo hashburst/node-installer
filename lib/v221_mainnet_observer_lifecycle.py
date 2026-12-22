@@ -1,4 +1,4 @@
-"""Private host acceptance of signed HVM and the canonical TEP observer candidate.
+"""Private host acceptance of signed HVM and the published canonical TEP observer.
 
 Uses the same transactional Lifecycle engine as the seven-role acceptance.
 No live peer, validator, mining, wallet, DNS, policy or release activation.
@@ -24,7 +24,8 @@ from lib.v221_lifecycle import Lifecycle, Role
 from lib.v221_hvm_observer_stage import LEDGER_PINS, PROTOCOL_SHA, digest, require
 
 HVM_RUNTIME_SHA = "180c95e92d150cec96e08fc03a938e3c3bd6f903a7e08666df1ffcc6c3a6f296"
-TEP_CANDIDATE_SHA = "276ee45a0d0a1eeec3aa8893b96bf2f04a7f2b51"
+TEP_RELEASE_SHA = "7fe17c1b9cf8ea0373496af3e75d0afcd53f5e81"
+TEP_RELEASE_DIGEST = "2a8572ceacb0e71e7100cb63fdab52994ec611ece4c086dff0067ef8167ca74e"
 HISTORICAL_G7_PINS = (
     "bf7f3929f43f03a7237a296f97b26af42a4dfc7282b0bc8ba63f2267034ded26",
     "d92f2415c63da988bd8f721e82b9b82c98bdcbcfdaeb6aa4c2090f22408262e7",
@@ -263,7 +264,7 @@ class HVMObserver:
 
 
 class TEPObserver:
-    """Canonical source candidate; requires independent public evidence pins."""
+    """Canonical checkpoint observer; requires independent public evidence pins."""
     def __init__(self, evidence, pins, state, logs, port=TEP_PORT, source=APP / "tep" / "src"):
         from hashburst_tep.mainnet_observer import ObserverState
         require(len(pins) == 3 and all(re.fullmatch(r"[a-f0-9]{64}", p) for p in pins),
@@ -305,8 +306,10 @@ def run():
     tep = None
     tep_scope = None
     if pins_path.exists():
-        require((APP / "tep-candidate-sha").read_text().strip() == TEP_CANDIDATE_SHA,
-                "TEP source candidate SHA mismatch")
+        require(read_json(APP / "tep" / "RELEASE.json") == {
+            "source_commit": TEP_RELEASE_SHA, "sha256": TEP_RELEASE_DIGEST,
+            "scope": "checkpoint-observer", "production_activation": False,
+            "live_federation_verified": False}, "TEP official release receipt mismatch")
         t = read_json(pins_path)
         require(set(t) == {"evidence_sha256", "genesis_id", "checkpoint_id"}, "unexpected TEP pin fields")
         pins = (t["evidence_sha256"], t["genesis_id"], t["checkpoint_id"])

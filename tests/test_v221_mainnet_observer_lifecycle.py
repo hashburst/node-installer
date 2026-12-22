@@ -1,10 +1,8 @@
-"""Contract tests and real TEP observer process on synthetic signed evidence.
+"""Contract tests and real published TEP observer on archived G7 evidence.
 
 No HVM runtime, actual mainnet federation or host namespace claim in CI.
 """
 import contextlib
-import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -63,11 +61,11 @@ class Contracts(unittest.TestCase):
             self.assertFalse(m.tep_health(dict(obj, **{key: value}), pins))
 
 
-@unittest.skipUnless(os.environ.get("HB_TEP_CANDIDATE_ROOT"),
-                     "dedicated pinned TEP source workflow executes native process test")
+@unittest.skipUnless(os.environ.get("HB_TEP_OBSERVER_ROOT"),
+                     "dedicated official TEP release workflow executes real process test")
 class CanonicalTEPProcess(unittest.TestCase):
     def test_historical_g7_real_checkpoint_observer_process(self):
-        root = Path(os.environ["HB_TEP_CANDIDATE_ROOT"]).resolve()
+        root = Path(os.environ["HB_TEP_OBSERVER_ROOT"]).resolve()
         evidence = Path(__file__).parent / "evidence/tep-g7/public-evidence.json"
         pins = json.loads((evidence.parent / "pins.json").read_text())
         self.assertEqual((pins["evidence_sha256"], pins["genesis_id"], pins["checkpoint_id"]),
@@ -95,17 +93,12 @@ class CanonicalTEPProcess(unittest.TestCase):
                 self.assertTrue(m.no_listener(port))
 
     def test_real_observer_with_lifecycle_and_dependent_bind_fault(self):
-        root = Path(os.environ["HB_TEP_CANDIDATE_ROOT"]).resolve()
-        spec = importlib.util.spec_from_file_location("tep_observer_test_fixture", root / "tests/test_mainnet_observer.py")
-        fixture = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(fixture)
+        root = Path(os.environ["HB_TEP_OBSERVER_ROOT"]).resolve()
+        evidence = Path(__file__).parent / "evidence/tep-g7/public-evidence.json"
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
-            obj, gid, cid = fixture.sample()
-            raw = fixture.encode(obj)
-            source = work / "evidence.json"
-            source.write_bytes(raw)
-            pins = (hashlib.sha256(raw).hexdigest(), gid, cid)
+            source = evidence.resolve()
+            pins = m.HISTORICAL_G7_PINS
             import socket
             with socket.socket() as sock:
                 sock.bind(("127.0.0.1", 0))

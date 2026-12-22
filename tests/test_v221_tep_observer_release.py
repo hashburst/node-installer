@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 from lib import v221_tep_observer_release as observer
 
-class ObserverCandidateTests(unittest.TestCase):
-    def test_candidate_pin_not_release(self):
-        pin = observer.candidate_pin()
-        self.assertEqual(pin["state"], "ci_candidate_not_admitted_as_release")
+class ObserverReleaseTests(unittest.TestCase):
+    def test_release_pin_no_activation(self):
+        pin = observer.release_pin()
+        self.assertEqual(pin["state"], "attested_release_published")
         self.assertFalse(pin["production_activation_authorized"])
 
     def test_wrong_bytes(self):
@@ -17,7 +17,7 @@ class ObserverCandidateTests(unittest.TestCase):
             p = Path(d) / observer.BUNDLE
             p.write_bytes(b"not the candidate")
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
-                observer.verify_candidate(p)
+                observer.verify_release(p)
 
     def test_symlink_refused(self):
         with tempfile.TemporaryDirectory() as d:
@@ -26,30 +26,43 @@ class ObserverCandidateTests(unittest.TestCase):
             link = Path(d) / observer.BUNDLE
             link.symlink_to(p)
             with self.assertRaises(OSError):
-                observer.verify_candidate(link)
+                observer.verify_release(link)
 
     def test_wrong_lock_scope(self):
-        p = observer.candidate_pin()
+        p = observer.release_pin()
         import json
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             (root / "distribution").mkdir()
             p["production_activation_authorized"] = True
             (root / "distribution/v221-artifact-lock.json").write_text(json.dumps({
-                "activation_authorized": False, "assets": [], "tep_observer_candidate": p}))
+                "activation_authorized": False, "assets": [], "tep_observer": p}))
             with patch.object(observer, "ROOT", root):
-                with self.assertRaisesRegex(ValueError, "candidate lock mismatch"):
-                    observer.candidate_pin()
+                with self.assertRaisesRegex(ValueError, "release lock mismatch"):
+                    observer.release_pin()
 
-    @unittest.skipUnless(os.environ.get("HB_TEP_MERGED_OBSERVER_BUNDLE"), "real CI bundle not supplied")
-    def test_merged_ci_bundle(self):
-        path = Path(os.environ["HB_TEP_MERGED_OBSERVER_BUNDLE"])
-        self.assertIn("src/hashburst_tep/mainnet_observer.py", observer.verify_candidate(path))
+    @unittest.skipUnless(os.environ.get("HB_TEP_OBSERVER_BUNDLE"), "real published bundle not supplied")
+    def test_published_bundle_bytes_and_stage(self):
+        path = Path(os.environ["HB_TEP_OBSERVER_BUNDLE"])
+        self.assertIn("src/hashburst_tep/mainnet_observer.py", observer.verify_release(path))
         with tempfile.TemporaryDirectory() as d:
             tamper = Path(d) / observer.BUNDLE
             tamper.write_bytes(path.read_bytes() + b"X")
-            with self.assertRaisesRegex(ValueError, "digest mismatch"):
-                observer.verify_candidate(tamper)
+            with self.assertRaises(ValueError):
+                observer.verify_release(tamper)
+            dest = Path(d) / "stage"
+            observer.stage_release(path, dest)
+            actual = {p.relative_to(dest).as_posix(): p.read_bytes() for p in
+                      dest.rglob("*.py")}
+            expected = {k: v for k, v in observer.verify_release(path).items()
+                        if k.startswith("src/hashburst_tep/") and k.endswith(".py")}
+            self.assertEqual(actual, expected)
+            self.assertFalse(dest.stat().st_mode & 0o222)
+            with self.assertRaisesRegex(ValueError, "stage already exists"):
+                observer.stage_release(path, dest)
+            with self.assertRaises(ValueError):
+                observer.stage_release(tamper, Path(d) / "rejected")
+            self.assertFalse((Path(d) / "rejected").exists())
 
 if __name__ == "__main__":
     unittest.main()

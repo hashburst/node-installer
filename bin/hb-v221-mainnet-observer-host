@@ -13,7 +13,8 @@ EXPECTED="$1"; STAGE="$2"; HVM_SRC="$3"
 [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]] || die 'invalid Installer SHA'
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 HVM_SHA=95c1317d5095221b1f0609dac54484c129f513e3
-TEP_SHA=276ee45a0d0a1eeec3aa8893b96bf2f04a7f2b51
+TEP_TAG=v1.0.1-mainnet-observer
+TEP_ASSET=tep-v1.0.1-mainnet-observer-bundle.tar.gz
 [[ $(git -C "$REPO" rev-parse HEAD) == "$EXPECTED" ]] || die 'Installer SHA mismatch'
 [[ -z $(git -C "$REPO" status --porcelain --untracked-files=no) ]] || die 'Installer tracked tree modified'
 [[ $(git -C "$HVM_SRC" rev-parse HEAD) == "$HVM_SHA" ]] || die 'HVM source SHA mismatch'
@@ -98,8 +99,8 @@ echo V221_HVM_OFFICIAL_SIGNED_RUNTIME_BOUND=PASS
 install -m 0555 "$D/hvm-observer-identity" "$J/app/hvm-observer-identity"
 echo V221_HVM_IDENTITY_HELPER_SOURCE_BOUND=PASS
 
-# Candidate is not an official release yet; independently admitted public
-# evidence and pins are required to start it on a real host.
+# Independently admitted official release; public checkpoint evidence is
+# still required to start the observer. No live federation is authorized.
 if [[ $# == 4 || $# == 5 ]]; then
     if [[ $# == 4 ]]; then
         EVIDENCE="$REPO/tests/evidence/tep-g7/public-evidence.json"
@@ -110,19 +111,15 @@ if [[ $# == 4 || $# == 5 ]]; then
         EVIDENCE="$4"; PINS="$5"; SCOPE=operator-pinned
     fi
     [[ -f "$EVIDENCE" && ! -L "$EVIDENCE" && -f "$PINS" && ! -L "$PINS" ]] || die 'TEP evidence/pins unavailable' 
-    git init -q "$D/tep-src"
-    git -C "$D/tep-src" fetch --no-tags --depth=1 https://github.com/hashburst/tep.git "$TEP_SHA"
-    [[ $(git -C "$D/tep-src" rev-parse FETCH_HEAD) == "$TEP_SHA" ]] || die 'TEP SHA mismatch'
-    install -d -m 0755 "$J/app/tep"
-    git -C "$D/tep-src" archive "$TEP_SHA" src | tar -xf - -C "$J/app/tep"
-    chmod -R a+rX,go-w "$J/app/tep"
+    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+        --connect-timeout 15 --max-time 120 --max-filesize 40878 \
+        "https://github.com/hashburst/tep/releases/download/$TEP_TAG/$TEP_ASSET" -o "$D/$TEP_ASSET"
+    (cd "$REPO" && python3 -B -m lib.v221_tep_observer_release "$D/$TEP_ASSET" --stage "$J/app/tep")
     install -m 0444 "$EVIDENCE" "$J/app/tep-evidence.json"
     install -m 0444 "$PINS" "$J/app/tep-pins.json"
     printf '%s\n' "$SCOPE" > "$J/app/tep-evidence-scope"
     chmod 0444 "$J/app/tep-evidence-scope"
-    printf '%s\n' "$TEP_SHA" > "$J/app/tep-candidate-sha"
-    chmod 0444 "$J/app/tep-candidate-sha"
-    echo V221_TEP_CANONICAL_CANDIDATE_BOUND=PASS
+    echo V221_TEP_CANONICAL_OBSERVER_RELEASE_BOUND=PASS
 fi
 
 # No write access outside the private root or to the host's network.

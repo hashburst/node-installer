@@ -1,7 +1,7 @@
 # R4 isolated mainnet observer host lifecycle
 
 This increment reuses the already tested transactional Lifecycle engine.
-No legacy runtime or official artifact lock changes. The signed HVM mainnet
+The released observer has a separate artifact lock entry; the legacy TEP transport lock is unchanged. The signed HVM mainnet
 runtime (v1.0.1-mainnet, source 95c1317d5095221b1f0609dac54484c129f513e3)
 is consumed through the existing NIP2 signature and digest verifier. The
 approved historical R6 public ledger is used only from the already staged
@@ -9,7 +9,7 @@ pair of immutable files; an observer key is generated locally by the
 official source helper. This is native replay and isolated observer
 acceptance, not connected mainnet or validator acceptance.
 
-The host operator runs the SHA-locked wrapper on the authorized .180 host.
+The host operator runs the SHA-locked wrapper on the authorized host.
 It creates a fresh private root under /opt, with a read-only /usr mount,
 private canonical paths for HVM, no production data mounts, no host control
 sockets, no capabilities, unprivileged UID/GID 65534 inside the root,
@@ -27,7 +27,7 @@ source checkout:
 
 ```sh
 bash bin/hb-v221-mainnet-observer-host "$INSTALLER_SHA" \
-  /root/HB-R4-HVM-Jj30wt/public-stage /absolute/hvm-source --historical-g7
+  /absolute/public-stage /absolute/hvm-source --historical-g7
 ```
 
 The optional --historical-g7 mode consumes the preserved public contract
@@ -40,20 +40,22 @@ host tooling. This is not a live connected production federation.
 Alternatively, the optional last two positional arguments are an authorized public TEP
 evidence envelope and a separate JSON file containing the independently
 admitted evidence_sha256, genesis_id and checkpoint_id. The latter must not
-be generated from an untrusted evidence response. The TEP source candidate
-at 276ee45a0d0a1eeec3aa8893b96bf2f04a7f2b51 is SHA-locked. It is not yet a
-published release or a live connected peer. The canonical TEP process
+be generated from an untrusted evidence response. The published TEP v1.0.1-mainnet-observer is bound to source
+7fe17c1b9cf8ea0373496af3e75d0afcd53f5e81 and its exact artifact SHA256.
+The release was independently verified against GitHub SLSA provenance and
+SPDX SBOM attestations at publication. The offline consumer validates the
+admitted archive digest, manifest, provenance and complete SBOM inventory
+before staging the canonical package read-only. It is not a live connected peer. The canonical TEP process
 runs as a second role in the same graph if these inputs are supplied.
 Absent evidence, only HVM runs and TEP remains HOLD. No synthetic data
 are generated on the host.
 
 Local/CI tests cover strict config/health and real canonical TEP processes
-with independently pinned synthetic evidence and an injected dependent
+with independently pinned historical G7 evidence and an injected dependent
 socket bind failure. CI does not start the signed HVM against the production
 checkpoint. Only operator evidence can establish real isolated HVM replay,
 start, stop, continuity and rollback. The wrapper retains logs and private
 stage on all outcomes; no cleanup of other hosts or services is authorized.
 
-Connected mainnet HVM, TEP live federation, final signed TEP artifact binding,
-and the complete Full Node host lifecycle remain separate gates. This
+Connected mainnet HVM, TEP live federation, and the complete Full Node host lifecycle remain separate gates. This
 increment does not authorize the One-Pass Release script or production apply.
