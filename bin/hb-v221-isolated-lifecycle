@@ -3,7 +3,7 @@
 # Usage: bash bin/hb-v221-isolated-lifecycle EXPECTED_SHA CACHE ENROLLMENT_ZIP [--host-180]
 set -euo pipefail
 umask 077
-[[ $# == 3 || ( $# == 4 && $4 == --host-180 ) ]] || exit 64
+[[ $# == 3 || ( $# == 4 && ( $4 == --host-180 || $4 == --verify-private-hwloc ) ) ]] || exit 64
 [[ $EUID == 0 ]] || { echo LIFECYCLE_LAUNCHER_ROOT_REQUIRED; exit 64; }
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 SHA=$1; CACHE=$(realpath "$2"); ENROLL=$(realpath "$3")
@@ -18,7 +18,7 @@ git -c safe.directory="$ROOT" -C "$ROOT" rev-parse HEAD | grep -Fxq "$SHA"
 "$PYTHON" -c 'import cryptography, pexpect'
 # Do not operate if systemd is absent or the target hostname is unexpected.
 systemctl show --property=Version --value >/dev/null
-if [[ $# == 4 ]]; then
+if [[ $# == 4 && $4 == --host-180 ]]; then
     [[ $(hostname -s) == mlmultiservices ]] || exit 64
 fi
 D=$(mktemp -d /run/hb-v221-lifecycle.XXXXXXXX)
@@ -58,7 +58,7 @@ cleanup() {
 }
 trap cleanup EXIT
 snapshot > "$BEFORE"
-if [[ $# == 4 ]]; then
+if [[ $# == 4 && $4 == --host-180 ]]; then
     for u in hashburst-control-ssh-agent.service hashburst-emulator.service hashburst-k325t.service hashburst-pcb-cluster-pcbas.timer; do
         grep -Fxq "$u" "$BEFORE" || { echo V221_HOST_BASELINE=HOLD; exit 2; }
     done
@@ -89,7 +89,11 @@ chmod 755 "$D" "$D/src" "$D/cache"
 # No host systemd, Docker or D-Bus control socket is exposed to components.
 # Stage hwloc only when absent, from APT's existing signed index. No host
 # package installation and no service restart. Environment applies to transient unit.
-NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$D/native")
+NATIVE_FLAGS=()
+if [[ $# == 4 && $4 == --verify-private-hwloc ]]; then
+    NATIVE_FLAGS=(--force-private)
+fi
+NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$D/native" "${NATIVE_FLAGS[@]}")
 if [[ -n $NATIVE_LIBRARY_DIR ]]; then
     [[ $NATIVE_LIBRARY_DIR == "$D/native/extracted/usr/lib/x86_64-linux-gnu" ]] || exit 73
     echo V221_HM1_PRIVATE_HWLOC=PASS

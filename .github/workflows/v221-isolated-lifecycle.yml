@@ -61,4 +61,5 @@ jobs:
           test "$(git -C ../node-source rev-parse HEAD)" = 2a92da168bd64a274aa5fe0bdd34c351d441c424
           sudo env HB_LIFECYCLE_PYTHON="$(command -v python)" bash bin/hb-v221-isolated-lifecycle \
             "$(git rev-parse HEAD)" "$RUNNER_TEMP/lifecycle-cache" \
-            "$GITHUB_WORKSPACE/node-source/vendor/enrollment/HashBurst-Enrollment-0.2.0-dev3.zip"
+            "$GITHUB_WORKSPACE/node-source/vendor/enrollment/HashBurst-Enrollment-0.2.0-dev3.zip" \
+            --verify-private-hwloc
