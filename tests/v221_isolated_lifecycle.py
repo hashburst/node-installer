@@ -5,7 +5,7 @@ The local Stratum peer and registry are fixtures; no real pool is contacted.
 """
 import argparse
 import contextlib
-import http.client
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -61,7 +61,7 @@ def port():
 
 
 def http(port, path, status=200):
-    c = http.client.HTTPConnection('127.0.0.1', port, timeout=12)
+    c = HTTPConnection('127.0.0.1', port, timeout=12)
     try:
         c.request('GET', path)
         r = c.getresponse()
