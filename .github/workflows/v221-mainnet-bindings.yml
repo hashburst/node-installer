@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'lib/v221_mainnet_bindings.py'
+      - 'bin/hb-hvm-health'
+      - 'tests/test_hvm_health_runtime.py'
       - 'tests/test_v221_mainnet_bindings.py'
       - '.github/workflows/v221-mainnet-bindings.yml'
 permissions:
@@ -39,5 +41,6 @@ jobs:
           set -euo pipefail
           test "$(git -C ../hvm-source rev-parse HEAD)" = 95c1317d5095221b1f0609dac54484c129f513e3
           test "$(git -C ../tep-source rev-parse HEAD)" = e9b47d28114d2c4dc7d622c1b9f2efbbd8fbbb52
-          python -m unittest -v tests.test_v221_mainnet_bindings
+          bash -n bin/hb-hvm-health
+          python -m unittest -v tests.test_hvm_health_runtime tests.test_hvm_service_integration tests.test_v221_mainnet_bindings
           python -B -m lib.v221_mainnet_bindings --hvm-source ../hvm-source --tep-source ../tep-source
