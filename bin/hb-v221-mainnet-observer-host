@@ -5,7 +5,10 @@ set -euo pipefail
 umask 077
 die() { echo "R4_MAINNET_HOST_HOLD=$*" >&2; exit 1; }
 [[ $(id -u) == 0 ]] || die 'root supervisor required'
-[[ $# == 3 || $# == 5 ]] || die 'usage: SCRIPT EXPECTED_INSTALLER_SHA R6_STAGE HVM_SOURCE [TEP_EVIDENCE TEP_PINS]'
+[[ $# == 3 || $# == 4 || $# == 5 ]] || die 'usage: SCRIPT EXPECTED_INSTALLER_SHA R6_STAGE HVM_SOURCE [--historical-g7 | TEP_EVIDENCE TEP_PINS]'
+if [[ $# == 4 ]]; then
+    [[ "$4" == --historical-g7 ]] || die 'unknown evidence mode'
+fi
 EXPECTED="$1"; STAGE="$2"; HVM_SRC="$3"
 [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]] || die 'invalid Installer SHA'
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -97,16 +100,26 @@ echo V221_HVM_IDENTITY_HELPER_SOURCE_BOUND=PASS
 
 # Candidate is not an official release yet; independently admitted public
 # evidence and pins are required to start it on a real host.
-if [[ $# == 5 ]]; then
-    [[ -f "$4" && ! -L "$4" && -f "$5" && ! -L "$5" ]] || die 'TEP evidence/pins unavailable'
+if [[ $# == 4 || $# == 5 ]]; then
+    if [[ $# == 4 ]]; then
+        EVIDENCE="$REPO/tests/evidence/tep-g7/public-evidence.json"
+        PINS="$REPO/tests/evidence/tep-g7/pins.json"
+        SCOPE=historical-g7
+        echo "bf7f3929f43f03a7237a296f97b26af42a4dfc7282b0bc8ba63f2267034ded26  $EVIDENCE" | sha256sum -c -
+    else
+        EVIDENCE="$4"; PINS="$5"; SCOPE=operator-pinned
+    fi
+    [[ -f "$EVIDENCE" && ! -L "$EVIDENCE" && -f "$PINS" && ! -L "$PINS" ]] || die 'TEP evidence/pins unavailable' 
     git init -q "$D/tep-src"
     git -C "$D/tep-src" fetch --no-tags --depth=1 https://github.com/hashburst/tep.git "$TEP_SHA"
     [[ $(git -C "$D/tep-src" rev-parse FETCH_HEAD) == "$TEP_SHA" ]] || die 'TEP SHA mismatch'
     install -d -m 0755 "$J/app/tep"
     git -C "$D/tep-src" archive "$TEP_SHA" src | tar -xf - -C "$J/app/tep"
     chmod -R a+rX,go-w "$J/app/tep"
-    install -m 0444 "$4" "$J/app/tep-evidence.json"
-    install -m 0444 "$5" "$J/app/tep-pins.json"
+    install -m 0444 "$EVIDENCE" "$J/app/tep-evidence.json"
+    install -m 0444 "$PINS" "$J/app/tep-pins.json"
+    printf '%s\n' "$SCOPE" > "$J/app/tep-evidence-scope"
+    chmod 0444 "$J/app/tep-evidence-scope"
     printf '%s\n' "$TEP_SHA" > "$J/app/tep-candidate-sha"
     chmod 0444 "$J/app/tep-candidate-sha"
     echo V221_TEP_CANONICAL_CANDIDATE_BOUND=PASS

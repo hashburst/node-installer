@@ -27,10 +27,17 @@ source checkout:
 
 ```sh
 bash bin/hb-v221-mainnet-observer-host "$INSTALLER_SHA" \
-  /root/HB-R4-HVM-Jj30wt/public-stage /absolute/hvm-source
+  /root/HB-R4-HVM-Jj30wt/public-stage /absolute/hvm-source --historical-g7
 ```
 
-The optional last two positional arguments are an authorized public TEP
+The optional --historical-g7 mode consumes the preserved public contract
+and QC from the official four-host G7 acceptance (run 41235551083).
+Their original ZIP hashes and the certified checkpoint ID are pinned
+independently. The observer verifies real historical signatures, but
+the original G7 workflow exercised a controlled checkpoint on testnet
+host tooling. This is not a live connected production federation.
+
+Alternatively, the optional last two positional arguments are an authorized public TEP
 evidence envelope and a separate JSON file containing the independently
 admitted evidence_sha256, genesis_id and checkpoint_id. The latter must not
 be generated from an untrusted evidence response. The TEP source candidate

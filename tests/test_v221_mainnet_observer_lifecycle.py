@@ -66,6 +66,34 @@ class Contracts(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("HB_TEP_CANDIDATE_ROOT"),
                      "dedicated pinned TEP source workflow executes native process test")
 class CanonicalTEPProcess(unittest.TestCase):
+    def test_historical_g7_real_checkpoint_observer_process(self):
+        root = Path(os.environ["HB_TEP_CANDIDATE_ROOT"]).resolve()
+        evidence = Path(__file__).parent / "evidence/tep-g7/public-evidence.json"
+        pins = json.loads((evidence.parent / "pins.json").read_text())
+        self.assertEqual((pins["evidence_sha256"], pins["genesis_id"], pins["checkpoint_id"]),
+                         m.HISTORICAL_G7_PINS)
+        from hashburst_tep.mainnet_observer import verify_evidence
+        from lib.v221_tep_g7_evidence import derive
+        self.assertEqual(derive(evidence.parent), evidence.read_bytes())
+        record = verify_evidence(evidence.read_bytes(), *m.HISTORICAL_G7_PINS)
+        self.assertEqual(record["finalized_count"], 9001)
+        import socket
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                port = sock.getsockname()[1]
+            with patch.object(m, "WORK", work):
+                tep = m.TEPObserver(evidence.resolve(), m.HISTORICAL_G7_PINS, work/"state", work,
+                                    port, root/"src")
+                prior = tep.continuity()
+                for generation in ("one", "two"):
+                    with tep.role(generation) as probe:
+                        self.assertTrue(probe())
+                        self.assertEqual(m.http_health(port)["finalized_count"], 9001)
+                self.assertEqual(tep.continuity(), prior)
+                self.assertTrue(m.no_listener(port))
+
     def test_real_observer_with_lifecycle_and_dependent_bind_fault(self):
         root = Path(os.environ["HB_TEP_CANDIDATE_ROOT"]).resolve()
         spec = importlib.util.spec_from_file_location("tep_observer_test_fixture", root / "tests/test_mainnet_observer.py")

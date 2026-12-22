@@ -25,6 +25,11 @@ from lib.v221_hvm_observer_stage import LEDGER_PINS, PROTOCOL_SHA, digest, requi
 
 HVM_RUNTIME_SHA = "180c95e92d150cec96e08fc03a938e3c3bd6f903a7e08666df1ffcc6c3a6f296"
 TEP_CANDIDATE_SHA = "276ee45a0d0a1eeec3aa8893b96bf2f04a7f2b51"
+HISTORICAL_G7_PINS = (
+    "bf7f3929f43f03a7237a296f97b26af42a4dfc7282b0bc8ba63f2267034ded26",
+    "d92f2415c63da988bd8f721e82b9b82c98bdcbcfdaeb6aa4c2090f22408262e7",
+    "9111be82f3791c0a4b56f5fb0b27e689cf5c5849dfc2d243970f2cb3cfa2c7db",
+)
 STATE = Path("/var/lib/hashburst-hvm-mainnet-ingress")
 KEYDIR = Path("/etc/hashburst-hvm-mainnet-ingress")
 KEY = KEYDIR / "p2p.key"
@@ -298,13 +303,19 @@ def run():
     roles = [Role("hvm-mainnet-observer", (), hvm.role)]
     pins_path = APP / "tep-pins.json"
     tep = None
+    tep_scope = None
     if pins_path.exists():
         require((APP / "tep-candidate-sha").read_text().strip() == TEP_CANDIDATE_SHA,
                 "TEP source candidate SHA mismatch")
         t = read_json(pins_path)
         require(set(t) == {"evidence_sha256", "genesis_id", "checkpoint_id"}, "unexpected TEP pin fields")
-        tep = TEPObserver(APP / "tep-evidence.json", [t["evidence_sha256"], t["genesis_id"], t["checkpoint_id"]],
-                          WORK / "tep-state", WORK)
+        pins = (t["evidence_sha256"], t["genesis_id"], t["checkpoint_id"])
+        tep_scope = (APP / "tep-evidence-scope").read_text().strip()
+        require(tep_scope in ("historical-g7", "operator-pinned"), "unsupported TEP evidence scope")
+        if tep_scope == "historical-g7":
+            require(pins == HISTORICAL_G7_PINS, "historical G7 evidence pins differ")
+        tep = TEPObserver(APP / "tep-evidence.json", pins, WORK / "tep-state", WORK)
+        print("V221_TEP_EVIDENCE_SCOPE=" + tep_scope, flush=True)
         roles.append(Role("tep-canonical-checkpoint-observer", ("hvm-mainnet-observer",), tep.role))
     else:
         print("V221_CANONICAL_TEP_MAINNET_EVIDENCE=HOLD", flush=True)
@@ -333,6 +344,8 @@ def run():
     print("V221_HVM_REAL_BIND_FAILURE_ROLLBACK=PASS", flush=True)
     print("V221_HVM_OBSERVER_IDENTITY_LEDGER_CONTINUITY=PASS", flush=True)
     print("V221_CANONICAL_TEP_CHECKPOINT_LIFECYCLE=" + ("PASS" if tep else "HOLD"), flush=True)
+    if tep_scope == "historical-g7":
+        print("V221_TEP_HISTORICAL_G7_CHECKPOINT_LIFECYCLE=PASS", flush=True)
     print("V221_HVM_CONNECTED_MAINNET=NOT_TESTED", flush=True)
     print("V221_TEP_LIVE_FEDERATION=NOT_TESTED", flush=True)
     print("V221_FULLNODE_MAINNET_HOST_LIFECYCLE=HOLD", flush=True)

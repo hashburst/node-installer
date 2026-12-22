@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'lib/v221_mainnet_observer_lifecycle.py'
+      - 'lib/v221_tep_g7_evidence.py'
+      - 'tests/evidence/tep-g7/**'
       - 'bin/hb-v221-mainnet-observer-host'
       - 'tests/test_v221_mainnet_observer_lifecycle.py'
       - '.github/workflows/v221-mainnet-observer-lifecycle.yml'
@@ -39,6 +41,7 @@ jobs:
           export PYTHONPATH="$PWD:$HB_TEP_CANDIDATE_ROOT/src"
           python -m unittest -v tests.test_v221_mainnet_observer_lifecycle
           echo V221_CANONICAL_TEP_SYNTHETIC_LIFECYCLE_CONTRACT=PASS
+          echo V221_TEP_HISTORICAL_G7_ARTIFACT_AND_CHECKPOINT_LIFECYCLE=PASS
           echo V221_HVM_SIGNED_MAINNET_HOST_LIFECYCLE=NOT_TESTED
           echo V221_TEP_LIVE_FEDERATION=NOT_TESTED
           echo V221_ONE_PASS_RELEASE_AUTHORIZED=NO
