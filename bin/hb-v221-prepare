@@ -52,7 +52,9 @@ def prepare(cache, target, install_node_runtime=False, with_observer=False):
             if src.is_symlink() or not src.is_file(): raise ValueError('invalid asset')
             shutil.copyfile(src,copy)
             with copy.open('rb') as f:
-                if hashlib.file_digest(f,'sha256').hexdigest()!=a['sha256']: raise ValueError('digest mismatch')
+                h=hashlib.sha256()
+                for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+                if h.hexdigest()!=a['sha256']: raise ValueError('digest mismatch')
             dest=tree/a['repository'].split('/')[-1]; dest.mkdir(); unpack(copy,dest)
         policies=list((tree/'node').rglob(f'production-policy-{version}.json'))
         if len(policies)!=1: raise ValueError('node policy missing or ambiguous')

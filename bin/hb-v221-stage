@@ -4,7 +4,9 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 LOCK=ROOT/'distribution/v221-artifact-lock.json'
 def verify(path, expected):
     with path.open('rb') as f:
-        if hashlib.file_digest(f,'sha256').hexdigest()!=expected:
+        h=hashlib.sha256()
+        for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+        if h.hexdigest()!=expected:
             raise ValueError('artifact digest mismatch: '+path.name)
 def stage(cache, fetch=False, with_observer=False):
     cache=pathlib.Path(cache)

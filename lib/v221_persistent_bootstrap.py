@@ -31,7 +31,10 @@ def require(ok, message):
 
 def sha(p):
     require(p.is_file() and not p.is_symlink(),"regular artifact required")
-    with p.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+    h=hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
+    return h.hexdigest()
 
 def write(p,obj):
     atomic(p,(json.dumps(obj,sort_keys=True)+"\n").encode())
@@ -120,10 +123,32 @@ Environment=HOME=/work TMPDIR=/work PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/in
 ExecStart=/usr/bin/python3 -B -m lib.v221_persistent_runtime
 """
 
-def stage(root,retained,evidence,commit):
+def verify_host():
+    import platform
+    require(sys.version_info >= (3,10) and platform.machine()=="x86_64",
+            "Linux x86_64 and Python >=3.10 required")
+    # The observer/Node graph needs Ed25519 and PTY support, not Argon2id.
+    subprocess.run(["/usr/bin/python3","-B","-c",
+        "import pexpect; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; k=Ed25519PrivateKey.generate(); k.public_key().verify(k.sign(b'preflight'),b'preflight')"],
+        check=True,timeout=20)
+    print("V221_PERSISTENT_HOST_DEPENDENCIES=PASS",flush=True)
+
+def stage(root,retained,evidence,commit,portable=None,installer=None):
     require(re.fullmatch(r"[a-f0-9]{40}",commit) is not None,"exact source SHA required")
-    require(call("git","-C",str(ROOT),"rev-parse","HEAD")==commit and not call("git","-C",str(ROOT),"status","--porcelain","--untracked-files=no"),"source checkout mismatch")
+    verify_host()
     root=private_root(root,False)
+    if portable is not None:
+        require(installer is not None and retained is None and evidence is None,"signed portable source is exclusive")
+        import tempfile
+        from lib.v221_portable_bootstrap import extract, verify_source_tree
+        verify_source_tree(installer,commit,ROOT)
+        with tempfile.TemporaryDirectory(prefix="hb-v221-public-",dir="/opt") as d:
+            old=Path(d)
+            extract(portable,installer,commit,old)
+            # No retained host directory, previous private machine identity, or Git dependency.
+            return stage_jail(root,old,commit,installer)
+    require(installer is None and retained is not None and evidence is not None,"retained acceptance input required")
+    require(call("git","-C",str(ROOT),"rev-parse","HEAD")==commit and not call("git","-C",str(ROOT),"status","--porcelain","--untracked-files=no"),"source checkout mismatch")
     retained=Path(retained)
     require(retained.parent==Path("/opt") and retained.name.startswith("hb-v221-mainnet.") and retained.resolve()==retained,"retained host jail required")
     ev=json.loads(Path(evidence).read_text().splitlines()[0])
@@ -132,6 +157,9 @@ def stage(root,retained,evidence,commit):
             "prior scope-limited acceptance required")
     old=retained/"root"
     require(old.is_dir() and not old.is_symlink(),"retained jail absent")
+    return stage_jail(root,old,commit)
+
+def stage_jail(root,old,commit,installer=None):
     # Only public bytes are copied, not the earlier private identity or worker state.
     root.mkdir(mode=0o700)
     j=root/"root"; j.mkdir(mode=0o755)
@@ -140,35 +168,57 @@ def stage(root,retained,evidence,commit):
     for n in ("bin","sbin","lib","lib64"):
         require(Path("/"+n).resolve()==Path("/usr/"+n),"merged /usr required")
         (j/n).symlink_to("usr/"+n)
-    for n in ("passwd","group","hosts","nsswitch.conf"):
-        copy_file(old/"etc"/n,j/"etc"/n)
+    # Minimal local sandbox files, never copy host account databases.
+    for n,data in {
+      "passwd":"root:x:0:0:root:/root:/usr/sbin/nologin\nnobody:x:65534:65534:observer:/work:/usr/sbin/nologin\n",
+      "group":"root:x:0:\nnogroup:x:65534:\n",
+      "hosts":"127.0.0.1 localhost\n::1 localhost\n",
+      "nsswitch.conf":"hosts: files\npasswd: files\ngroup: files\n",
+    }.items():
+        (j/"etc"/n).write_text(data); (j/"etc"/n).chmod(0o444)
     for p in ("work","var/lib/hashburst-hvm-mainnet-ingress","etc/hashburst-hvm-mainnet-ingress"):
         d=j/p; d.mkdir(mode=0o700); os.chown(d,65534,65534)
     for n,pin in LEDGER_PINS.items():
         p=j/"var/lib/hashburst-hvm-mainnet-ingress"/n
         copy_file(old/"var/lib/hashburst-hvm-mainnet-ingress"/n,p,pin,0o600); os.chown(p,65534,65534)
-    for n in ("checkpoint.public.json","tep-evidence.json","tep-pins.json","tep-evidence-scope","enrollment.zip","HB-R4-PRIVATE-ROOT"):
+    for n in ("checkpoint.public.json","tep-evidence.json","tep-pins.json","tep-evidence-scope","enrollment.zip"):
         copy_file(old/"app"/n,j/"app"/n)
+    (j/"app/HB-R4-PRIVATE-ROOT").write_text("hb-r4-observer-jail-v1\n")
+    (j/"app/HB-R4-PRIVATE-ROOT").chmod(0o444)
     copy_file(old/"app/protocol.freeze.json",j/"app/protocol.freeze.json",PROTOCOL_SHA)
     copy_file(old/"app/hvm-observer-identity",j/"app/hvm-observer-identity",mode=0o555)
-    copy_tree(old/"app/cache",j/"app/cache")
+    from lib.v221_portable_bootstrap import allowed
+    (j/"app/cache").mkdir(mode=0o755)
+    for n in sorted(x for x in allowed() if x.startswith("app/cache/")):
+        copy_file(old/n,j/n)
     cache=j/"app/cache"
     verify_release(cache/BUNDLE)
     from lib.v221_tep_observer_release import stage_release
     stage_release(cache/BUNDLE,j/"app/tep")
     (j/"app/installer").mkdir(mode=0o755)
-    # Exact Git source, no untracked local scripts or credentials.
-    import io, tarfile
-    raw=subprocess.check_output(["git","-C",str(ROOT),"archive",commit],timeout=60)
-    with tarfile.open(fileobj=io.BytesIO(raw)) as t:
-        require(all((m.isfile() or m.isdir()) and not Path(m.name).is_absolute() and ".." not in Path(m.name).parts for m in t),"unsafe Git source entry")
-        t.extractall(j/"app/installer",filter="data")
+    if installer is not None:
+        from lib.v221_portable_bootstrap import extract_installer
+        extract_installer(installer,commit,j/"app/installer")
+    else:
+        # Exact Git source, safe regular-file extraction also on Python 3.10.
+        import io, tarfile
+        raw=subprocess.check_output(["git","-C",str(ROOT),"archive",commit],timeout=60)
+        with tarfile.open(fileobj=io.BytesIO(raw)) as t:
+            for m in t:
+                pp=Path(m.name)
+                require((m.isfile() or m.isdir()) and not pp.is_absolute() and ".." not in pp.parts,"unsafe Git source entry")
+                out=j/"app/installer"/pp
+                if m.isdir(): out.mkdir(parents=True,exist_ok=True)
+                else:
+                    out.parent.mkdir(parents=True,exist_ok=True)
+                    with out.open("xb") as f: shutil.copyfileobj(t.extractfile(m),f)
+                    out.chmod(0o555 if m.mode & 0o111 else 0o444)
     for p in (j/"app/installer").rglob("*"):
         p.chmod(0o555 if p.is_dir() or p.stat().st_mode & 0o111 else 0o444)
     gen=j/"app/generations"; gen.mkdir(mode=0o755)
     transport=verify_transport(cache)[PEER]
     for g in ("one","two","failed"):
-        copy_file(old/"app"/g/"hashburst-mainnet",j/"app"/g/"hashburst-mainnet",HVM_RUNTIME_SHA,0o555)
+        copy_file(old/"app/one/hashburst-mainnet",j/"app"/g/"hashburst-mainnet",HVM_RUNTIME_SHA,0o555)
         subprocess.run([sys.executable,"-B",str(j/"app/installer/bin/hb-v221-prepare"),"--cache",str(cache),"--target",str(gen/g),"--with-observer"],check=True,timeout=180)
         for n in ("hbfiles","aggregator"):
             copy_tree(j/"app/installer"/n,gen/g/n)
@@ -179,7 +229,11 @@ def stage(root,retained,evidence,commit):
         (gen/g).chmod(0o555)
     # Reuse the public, previously verified private hwloc sidecar if needed.
     native=""
-    options=list((old/"opt").glob("hb-v221-native.*"))
+    # Cross-host bundles deliberately omit the Ubuntu-24.04-specific sidecar.
+    # Require the target's own ABI-compatible library for the portable path.
+    if installer is not None:
+        subprocess.run(["/usr/bin/python3","-c","import ctypes; ctypes.CDLL('libhwloc.so.15')"],check=True,timeout=10)
+    options=[p for p in (old/"opt").glob("hb-v221-native.*") if (p/"native/extracted").is_dir()]
     require(len(options)<=1,"ambiguous native sidecar")
     if options:
         from lib.v221_hwloc_sidecar import verify_tree
@@ -199,6 +253,7 @@ def stage(root,retained,evidence,commit):
     unit=unit_text(root,native)
     (root/"unit.service").write_text(unit)
     write(root/"controller.json",{"schema":"hb-v221-persistent-controller-v1","source_commit":commit,
+          "source_origin":"SIGNED_RELEASE" if installer is not None else "RETAINED_ACCEPTANCE",
           "unit_sha256":sha(root/"unit.service"),"public_inventory":public_inventory(j),"current":None,"previous":None,"phase":"STAGED",
           "automatic_production_apply":False})
     print("V221_PERSISTENT_GENERATIONS_STAGED=PASS",flush=True)
@@ -358,12 +413,15 @@ def main(argv=None):
     p.add_argument("--workspace",type=Path,required=True)
     p.add_argument("--operation",choices=("stage","install","start","switch","rollback","stop","remove","status","acceptance"),required=True)
     p.add_argument("--retained",type=Path); p.add_argument("--evidence",type=Path); p.add_argument("--commit")
+    p.add_argument("--portable-directory",type=Path); p.add_argument("--release-directory",type=Path)
     p.add_argument("--generation",choices=("one","two"),default="one")
     a=p.parse_args(argv)
     require(os.geteuid()==0,"root operator required")
     if a.operation=="stage":
-        require(a.retained and a.evidence and a.commit,"retained public evidence and exact source required")
-        stage(a.workspace,a.retained,a.evidence,a.commit); return
+        require(a.commit and ((a.retained and a.evidence and not a.portable_directory and not a.release_directory)
+                    or (a.portable_directory and a.release_directory and not a.retained and not a.evidence)),
+                "exact source with retained evidence or official signed portable artifacts required")
+        stage(a.workspace,a.retained,a.evidence,a.commit,a.portable_directory,a.release_directory); return
     root=private_root(a.workspace)
     fd=os.open(root/"lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"w") as lock:

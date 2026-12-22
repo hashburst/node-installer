@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Transactional composition; explicit private persistent service control."""
 import argparse,fcntl,hashlib,json,os,pathlib,re,shutil,subprocess,sys,tempfile
+sys.dont_write_bytecode=True
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from lib.config_transaction import atomic
-from lib.legacy_transaction import sync_dir
+
+# Directory durability does not require the legacy Argon2id keystore stack.
+def sync_dir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
 
 def _pending_state(state):
     if state.is_symlink(): raise ValueError("unsafe persistent Node state")

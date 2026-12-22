@@ -1,5 +1,7 @@
 import importlib.util
 import pathlib
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -23,6 +25,22 @@ class FakeController(p.Controller):
         self.calls.append(("stop",clean))
 
 class Persistent(unittest.TestCase):
+    def test_bootstrap_does_not_import_legacy_argon2_for_help(self):
+        code = """
+import runpy, sys
+class BlockLegacy:
+    def find_spec(self, name, *args):
+        if name in ('lib.legacy_transaction', 'lib.hik', 'cryptography.hazmat.primitives.kdf.argon2'):
+            raise ModuleNotFoundError(name)
+sys.meta_path.insert(0, BlockLegacy())
+sys.argv = [sys.argv[1]] + sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+        for args in (['--help'], ['--persistent', '--help']):
+            result=subprocess.run([sys.executable,'-B','-c',code,str(p.ROOT/'bin/hb-v221-bootstrap'),*args],capture_output=True,text=True,timeout=20)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertIn('usage:',result.stdout)
+
     def test_unit_is_explicit_private_and_not_enabled(self):
         unit=p.unit_text(pathlib.Path("/opt/hb-v221-persistent.ABCDEFGH"))
         for token in ("PrivateNetwork=yes","ProtectSystem=strict","NoNewPrivileges=yes",

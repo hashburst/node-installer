@@ -56,7 +56,9 @@ def verify(root, expected_commit, version="v0.2.1"):
         if path.is_symlink() or not path.is_file():
             raise ValueError("invalid asset")
         with path.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            h=hashlib.sha256()
+            for chunk in iter(lambda:stream.read(1024*1024),b""): h.update(chunk)
+            if h.hexdigest() != digest:
                 raise ValueError("asset digest mismatch: " + name)
     return payload
 
