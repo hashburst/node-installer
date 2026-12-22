@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Host operator only: create a dedicated chroot and isolated transient unit.
+# No production service mutations, no network in the acceptance process.
+set -euo pipefail
+umask 077
+die() { echo "R4_MAINNET_HOST_HOLD=$*" >&2; exit 1; }
+[[ $(id -u) == 0 ]] || die 'root supervisor required'
+[[ $# == 3 || $# == 5 ]] || die 'usage: SCRIPT EXPECTED_INSTALLER_SHA R6_STAGE HVM_SOURCE [TEP_EVIDENCE TEP_PINS]'
+EXPECTED="$1"; STAGE="$2"; HVM_SRC="$3"
+[[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]] || die 'invalid Installer SHA'
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+HVM_SHA=95c1317d5095221b1f0609dac54484c129f513e3
+TEP_SHA=276ee45a0d0a1eeec3aa8893b96bf2f04a7f2b51
+[[ $(git -C "$REPO" rev-parse HEAD) == "$EXPECTED" ]] || die 'Installer SHA mismatch'
+[[ -z $(git -C "$REPO" status --porcelain --untracked-files=no) ]] || die 'Installer tracked tree modified'
+[[ $(git -C "$HVM_SRC" rev-parse HEAD) == "$HVM_SHA" ]] || die 'HVM source SHA mismatch'
+[[ -z $(git -C "$HVM_SRC" status --porcelain --untracked-files=no) ]] || die 'HVM tracked tree modified'
+[[ -d "$STAGE" && $(realpath "$STAGE") == "$STAGE" ]] || die 'noncanonical R6 stage'
+[[ $(uname -m) == x86_64 ]] || die 'signed HVM release is linux amd64'
+command -v systemd-run >/dev/null || die 'systemd-run missing'
+command -v go >/dev/null || die 'official identity helper requires Go'
+[[ $(go env GOVERSION) == go1.25.7* ]] || die 'Go 1.25.7 required by HVM source'
+
+# Snapshot the existing HashBurst service identities, but never start/stop them.
+# Compare only the already existing units, not the new transient service.
+D="$(mktemp -d /opt/hb-v221-mainnet.XXXXXXXX)"
+chmod 0700 "$D"
+J="$D/root"
+echo "R4_MAINNET_PRIVATE_WORKDIR=$D"
+systemctl list-units --all --type=service --no-legend --plain --no-pager |
+  awk '$1 ~ /^(hashburst|hb-)/ && $1 ~ /\.service$/ {print $1}' | sort -u > "$D/existing.units"
+snapshot() {
+    while IFS= read -r unit; do
+        [[ -n "$unit" ]] || continue
+        systemctl show "$unit" --no-pager --property=Id,ActiveState,SubState,MainPID,InvocationID
+    done < "$D/existing.units"
+}
+snapshot > "$D/before"
+finish() {
+    local rc=$?
+    trap - EXIT
+    if snapshot > "$D/after" && cmp -s "$D/before" "$D/after"; then
+        echo V221_PREEXISTING_HASHBURST_SYSTEMD_CONTINUITY=PASS
+    else
+        echo V221_PREEXISTING_HASHBURST_SYSTEMD_CONTINUITY=HOLD
+        rc=1
+    fi
+    echo "R4_MAINNET_PRIVATE_WORKDIR_RETAINED=$D"
+    echo "R4_MAINNET_HOST_EXIT=$rc"
+    exit "$rc"
+}
+trap finish EXIT
+
+# Host binaries/libraries remain read-only via a single /usr bind in the jail;
+# no host /etc, /var/lib, /run or /root is exposed.
+install -d -m 0755 "$J" "$J/usr" "$J/etc" "$J/var" "$J/var/lib" "$J/app" "$J/run" "$J/proc" "$J/sys" "$J/dev" "$J/tmp"
+for pair in bin:usr/bin sbin:usr/sbin lib:usr/lib lib64:usr/lib64; do
+    name="${pair%%:*}"; target="${pair#*:}"
+    [[ $(readlink -f "/$name") == "/$target" ]] || die "unsupported merged-usr layout: $name"
+    ln -s "$target" "$J/$name"
+done
+printf 'root:x:0:0:root:/root:/usr/sbin/nologin\nnobody:x:65534:65534:observer:/work:/usr/sbin/nologin\n' > "$J/etc/passwd"
+printf 'root:x:0:\nnogroup:x:65534:\n' > "$J/etc/group"
+chmod 0644 "$J/etc/passwd" "$J/etc/group"
+printf '127.0.0.1 localhost\n::1 localhost\n' > "$J/etc/hosts"
+printf 'hosts: files\npasswd: files\ngroup: files\n' > "$J/etc/nsswitch.conf"
+chmod 0644 "$J/etc/hosts" "$J/etc/nsswitch.conf"
+install -d -m 0700 -o 65534 -g 65534 "$J/work" "$J/var/lib/hashburst-hvm-mainnet-ingress" "$J/etc/hashburst-hvm-mainnet-ingress"
+install -d -m 0755 "$J/app/installer" "$J/app/installer/lib" "$J/app/one" "$J/app/two" "$J/app/failed"
+for f in v221_mainnet_observer_lifecycle.py v221_lifecycle.py v221_hvm_observer_stage.py; do
+    install -m 0444 "$REPO/lib/$f" "$J/app/installer/lib/$f"
+done
+printf 'hb-r4-observer-jail-v1\n' > "$J/app/HB-R4-PRIVATE-ROOT"
+chmod 0444 "$J/app/HB-R4-PRIVATE-ROOT"
+for f in blockchain.dat blockchain.idx; do
+    [[ -f "$STAGE/state/$f" && ! -L "$STAGE/state/$f" ]] || die 'missing staged public ledger'
+    install -m 0600 -o 65534 -g 65534 "$STAGE/state/$f" "$J/var/lib/hashburst-hvm-mainnet-ingress/$f"
+done
+for f in checkpoint.public.json protocol.freeze.json; do
+    [[ -f "$STAGE/$f" && ! -L "$STAGE/$f" ]] || die 'missing staged public metadata'
+    install -m 0444 "$STAGE/$f" "$J/app/$f"
+done
+
+# Consume the canonical signed release, not a local replacement runtime.
+bash "$REPO/bin/hb-hvm-release" --stage-dir "$D/hvm-signed" > "$D/hvm-release-verify.log" 2>&1
+(cd "$REPO" && python3 -B -m lib.v221_hvm_host_binding --verified-release "$D/hvm-signed/v1.0.1-mainnet") > "$D/hvm-signature.log" 2>&1
+for generation in one two failed; do
+    install -m 0555 "$D/hvm-signed/v1.0.1-mainnet/hashburst-mainnet" "$J/app/$generation/hashburst-mainnet"
+done
+echo V221_HVM_OFFICIAL_SIGNED_RUNTIME_BOUND=PASS
+
+# Official source tool only: build a new local observer P2P identity helper,
+# never use validator key material or build a replacement HVM runtime.
+(cd "$HVM_SRC/hvm-network" && go build -mod=readonly -trimpath -o "$D/hvm-observer-identity" ./cmd/hvm-observer-identity) > "$D/identity-build.log" 2>&1
+install -m 0555 "$D/hvm-observer-identity" "$J/app/hvm-observer-identity"
+echo V221_HVM_IDENTITY_HELPER_SOURCE_BOUND=PASS
+
+# Candidate is not an official release yet; independently admitted public
+# evidence and pins are required to start it on a real host.
+if [[ $# == 5 ]]; then
+    [[ -f "$4" && ! -L "$4" && -f "$5" && ! -L "$5" ]] || die 'TEP evidence/pins unavailable'
+    git init -q "$D/tep-src"
+    git -C "$D/tep-src" fetch --no-tags --depth=1 https://github.com/hashburst/tep.git "$TEP_SHA"
+    [[ $(git -C "$D/tep-src" rev-parse FETCH_HEAD) == "$TEP_SHA" ]] || die 'TEP SHA mismatch'
+    install -d -m 0755 "$J/app/tep"
+    git -C "$D/tep-src" archive "$TEP_SHA" src | tar -xf - -C "$J/app/tep"
+    chmod -R a+rX,go-w "$J/app/tep"
+    install -m 0444 "$4" "$J/app/tep-evidence.json"
+    install -m 0444 "$5" "$J/app/tep-pins.json"
+    printf '%s\n' "$TEP_SHA" > "$J/app/tep-candidate-sha"
+    chmod 0444 "$J/app/tep-candidate-sha"
+    echo V221_TEP_CANONICAL_CANDIDATE_BOUND=PASS
+fi
+
+# No write access outside the private root or to the host's network.
+# systemd is solely the namespace/process supervisor; no persistent unit file.
+UNIT="hb-v221-mainnet-acceptance-${D##*.}.service"
+systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
+  --property="RootDirectory=$J" \
+  --property=WorkingDirectory=/app/installer \
+  --property=BindReadOnlyPaths=/usr:/usr \
+  --property=MountAPIVFS=yes \
+  --property=PrivateNetwork=yes --property=PrivateMounts=yes \
+  --property=PrivateDevices=yes --property=PrivateTmp=yes \
+  --property=ProtectSystem=strict --property=ProtectHome=yes \
+  --property="ReadWritePaths=+/work +/var/lib/hashburst-hvm-mainnet-ingress +/etc/hashburst-hvm-mainnet-ingress" \
+  --property=NoNewPrivileges=yes --property=CapabilityBoundingSet= \
+  --property=User=65534 --property=Group=65534 --property=UMask=0077 \
+  --property=KillMode=control-group --property=TimeoutStopSec=60s \
+  --property=RuntimeMaxSec=1800 --property=TasksMax=256 \
+  --setenv=HOME=/work --setenv=TMPDIR=/work --setenv=PYTHONDONTWRITEBYTECODE=1 \
+  --setenv=PYTHONPATH=/app/installer:/app/tep/src \
+  /usr/bin/python3 -B -m lib.v221_mainnet_observer_lifecycle
