@@ -5,6 +5,9 @@ on:
     paths:
       - 'lib/v221_mainnet_observer_lifecycle.py'
       - 'lib/v221_tep_g7_evidence.py'
+      - 'lib/v221_tep_observer_release.py'
+      - 'distribution/v221-artifact-lock.json'
+      - 'tests/test_v221_tep_observer_release.py'
       - 'tests/evidence/tep-g7/**'
       - 'bin/hb-v221-mainnet-observer-host'
       - 'tests/test_v221_mainnet_observer_lifecycle.py'
@@ -39,7 +42,7 @@ jobs:
           bash -n bin/hb-v221-mainnet-observer-host
           export HB_TEP_CANDIDATE_ROOT="$(realpath ../tep-candidate)"
           export PYTHONPATH="$PWD:$HB_TEP_CANDIDATE_ROOT/src"
-          python -m unittest -v tests.test_v221_mainnet_observer_lifecycle
+          python -m unittest -v tests.test_v221_mainnet_observer_lifecycle tests.test_v221_tep_observer_release
           echo V221_CANONICAL_TEP_SYNTHETIC_LIFECYCLE_CONTRACT=PASS
           echo V221_TEP_HISTORICAL_G7_ARTIFACT_AND_CHECKPOINT_LIFECYCLE=PASS
           echo V221_HVM_SIGNED_MAINNET_HOST_LIFECYCLE=NOT_TESTED

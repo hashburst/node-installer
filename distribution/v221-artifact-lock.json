@@ -40,5 +40,17 @@
       "production_activation_authorized": false
     }
   ],
-  "activation_authorized": false
+  "activation_authorized": false,
+  "tep_observer_candidate": {
+    "repository": "hashburst/tep",
+    "asset": "tep-v1.0.1-mainnet-observer-bundle.tar.gz",
+    "tag": "v1.0.1-mainnet-observer",
+    "source_commit": "7fe17c1b9cf8ea0373496af3e75d0afcd53f5e81",
+    "sha256": "2a8572ceacb0e71e7100cb63fdab52994ec611ece4c086dff0067ef8167ca74e",
+    "workflow_run": 51074080179,
+    "workflow_artifact": 17552243817,
+    "state": "ci_candidate_not_admitted_as_release",
+    "scope": "checkpoint-observer",
+    "production_activation_authorized": false
+  }
 }
