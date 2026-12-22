@@ -123,7 +123,7 @@ def run(cache, enrollment_zip, root):
     if native_path:
         native_root = Path(native_path)
         require(native_root.is_dir() and native_root.is_absolute()
-                and len(native_root.parts) == 7
+                and len(native_root.parts) == 8
                 and native_root.parts[1] == "run"
                 and native_root.parts[2].startswith("hb-v221-lifecycle.")
                 and native_root.parts[3:] ==
