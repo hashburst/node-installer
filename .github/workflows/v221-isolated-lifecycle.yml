@@ -4,6 +4,8 @@ on:
     paths:
       - 'bin/hb-v221-isolated-lifecycle'
       - 'lib/v221_lifecycle.py'
+      - 'lib/v221_hwloc_sidecar.py'
+      - 'tests/test_v221_hwloc_sidecar.py'
       - 'tests/v221_isolated_lifecycle.py'
       - 'tests/test_v221_lifecycle.py'
       - '.github/workflows/v221-isolated-lifecycle.yml'
@@ -33,7 +35,7 @@ jobs:
         working-directory: installer
         run: |
           python -m pip install cryptography==50.0.2 pexpect==4.9.0
-          python -m unittest -v tests.test_v221_lifecycle
+          python -m unittest -v tests.test_v221_lifecycle tests.test_v221_hwloc_sidecar
           bash -n bin/hb-v221-isolated-lifecycle
       - name: Install official HM1 declared native runtime dependencies on disposable runner
         run: |

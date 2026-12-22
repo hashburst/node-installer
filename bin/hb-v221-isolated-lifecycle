@@ -87,6 +87,13 @@ chmod 755 "$D" "$D/src" "$D/cache"
 # PrivateNetwork creates loopback only; ProtectSystem/read-only + private tmp
 # blocks host mutations; DynamicUser prevents access to root-only files/keys.
 # No host systemd, Docker or D-Bus control socket is exposed to components.
+# Stage hwloc only when absent, from APT's existing signed index. No host
+# package installation and no service restart. Environment applies to transient unit.
+NATIVE_LIBRARY_DIR=$("$PYTHON" -B "$D/src/lib/v221_hwloc_sidecar.py" --stage "$D/native")
+if [[ -n $NATIVE_LIBRARY_DIR ]]; then
+    [[ $NATIVE_LIBRARY_DIR == "$D/native/extracted/usr/lib/x86_64-linux-gnu" ]] || exit 73
+    echo V221_HM1_PRIVATE_HWLOC=PASS
+fi
 LAUNCHED=1
 systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
     -p DynamicUser=yes -p PrivateNetwork=yes -p PrivateTmp=yes -p PrivateDevices=yes \
@@ -99,4 +106,5 @@ systemd-run --unit="$UNIT" --wait --pipe --collect --quiet \
     -p RuntimeMaxSec=540 -p TimeoutStopSec=15 -p KillMode=control-group \
     -p CPUQuota=200% -p MemoryMax=2500M -p TasksMax=128 \
     -p "WorkingDirectory=$D/src" --setenv=HB_LIFECYCLE_SANDBOX=1 \
+    --setenv="LD_LIBRARY_PATH=$NATIVE_LIBRARY_DIR" \
     "$PYTHON" -B -m tests.v221_isolated_lifecycle --cache "$D/cache" --enrollment-zip "$D/enrollment.zip"
