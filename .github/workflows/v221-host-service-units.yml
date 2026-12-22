@@ -19,12 +19,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install bootstrap verifier dependency
+        run: python -m pip install cryptography==50.0.2
       - name: Static service unit and negative state tests
         run: python -m unittest -v tests.test_v221_host_units tests.test_v221_host_bootstrap
       - name: Official signed components and staged generation
         run: |
           set -euo pipefail
-          python -m pip install cryptography==50.0.2
           python bin/hb-v221-stage --cache "$RUNNER_TEMP/units-cache" --fetch
           python bin/hb-v221-prepare --cache "$RUNNER_TEMP/units-cache" --target "$RUNNER_TEMP/units-generation"
           python -m lib.v221_host_units --generation "$RUNNER_TEMP/units-generation"
