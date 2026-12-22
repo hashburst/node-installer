@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Static service unit and negative state tests
-        run: python -m unittest -v tests.test_v221_host_units
+        run: python -m unittest -v tests.test_v221_host_units tests.test_v221_host_bootstrap
       - name: Official signed components and staged generation
         run: |
           set -euo pipefail
@@ -32,3 +32,29 @@ jobs:
           test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-aggregator.service"
           echo V221_VERSION_BOUND_HOST_UNITS=PASS
           echo V221_FULLNODE_HOST_START_STOP_ROLLBACK=NOT_TESTED
+      - name: Real signed Node install and versioned host units transactional rollback
+        run: |
+          set -euo pipefail
+          sudo python bin/hb-v221-bootstrap --workspace "$RUNNER_TEMP/real-fullnode-generations" --cache "$RUNNER_TEMP/units-cache" --stage-fullnode-units
+          sudo python - "$RUNNER_TEMP/real-fullnode-generations" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          current=json.loads((root/"selection.json").read_text())["current"]
+          assert current is not None
+          receipt=json.loads((root/current/"PREPARED.json").read_text())
+          assert receipt["node_runtime"]["release"]=="v0.2.2"
+          assert receipt["host_services"]["host_services_started"] is False
+          assert len(receipt["host_services"]["unit_sha256"])==5
+          (root/"node-state/continuity-marker").write_bytes(b"persist-on-rollback")
+          print("V221_GENERATION_SIGNED_NODE_AND_UNITS=PASS")
+          PY
+          sudo python bin/hb-v221-bootstrap --workspace "$RUNNER_TEMP/real-fullnode-generations" --rollback
+          sudo python - "$RUNNER_TEMP/real-fullnode-generations" <<'PY'
+          import json, pathlib, sys
+          root=pathlib.Path(sys.argv[1])
+          assert json.loads((root/"selection.json").read_text())["current"] is None
+          assert (root/"node-state/continuity-marker").read_bytes()==b"persist-on-rollback"
+          print("V221_STAGED_UNIT_SELECTION_ROLLBACK=PASS")
+          PY
+          echo V221_HOST_SYSTEMD_DAEMONS_STARTED=NO
+
