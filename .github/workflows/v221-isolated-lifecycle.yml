@@ -35,6 +35,10 @@ jobs:
           python -m pip install cryptography==50.0.2 pexpect==4.9.0
           python -m unittest -v tests.test_v221_lifecycle
           bash -n bin/hb-v221-isolated-lifecycle
+      - name: Install official HM1 declared native runtime dependencies on disposable runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libuv1t64 libssl3t64 libhwloc15 libudev1
       - name: Acquire verified official artifacts
         working-directory: installer
         run: python bin/hb-v221-stage --cache "$RUNNER_TEMP/lifecycle-cache" --fetch

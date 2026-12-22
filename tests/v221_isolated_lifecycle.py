@@ -87,9 +87,9 @@ def wait_probe(probe, process):
 
 
 @contextlib.contextmanager
-def process(argv, cwd, env):
+def process(argv, cwd, env, output=subprocess.DEVNULL):
     child = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             stdout=output, stderr=output,
                              start_new_session=True)
     try:
         yield child
@@ -126,6 +126,13 @@ def run(cache, enrollment_zip, root):
                        check=True, env=env, timeout=90)
         for component in ('hbfiles','aggregator'):
             shutil.copytree(ROOT/component, target/component)
+        binary = target/'HashburstMiner/HashburstMiner'
+        dependencies = subprocess.run(['/usr/bin/ldd', str(binary)], env=env, text=True,
+                                      capture_output=True, timeout=15, check=True)
+        missing = [line.split()[0] for line in dependencies.stdout.splitlines() if '=> not found' in line]
+        require(not missing, 'missing official HM1 native dependencies: '+','.join(missing))
+        subprocess.run([str(binary),'--version'], env=env, cwd=target,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=15)
         generations[name] = target
     state = root/'state'
     state.mkdir()
@@ -237,11 +244,19 @@ def run(cache, enrollment_zip, root):
         def hm1_role(g):
             binary = generations[g]/'HashburstMiner/HashburstMiner'
             first[1].clear()
-            with process([str(binary),'-c',str(case.target)], hmstate, env) as p:
+            with (root/'hm1-output.private').open('wb') as out, process([str(binary),'-c',str(case.target)], hmstate, env, out) as p:
                 ident = lambda: linux_process_identity(p.pid, binary, case.target)
                 native = NativeRuntime(ident, timeout=25)
                 native.bind()
-                require(native.acknowledge(hmstate,case.target)['healthy'], 'HM1 health acknowledgement failed')
+                try:
+                    require(native.acknowledge(hmstate,case.target)['healthy'], 'HM1 health acknowledgement failed')
+                except Exception:
+                    raw = (root/'hm1-output.private').read_text(errors='replace')[-65536:].lower()
+                    print('HM1_START_DIAGNOSTICS='+json.dumps({'exit_code':p.poll(),
+                        'categories':[v for v in ('error while loading shared libraries','permission denied',
+                        'failed to initialize','no active pools','randomx','huge pages','new job',
+                        'failed to bind','hwloc','config') if v in raw]}),flush=True)
+                    raise
                 original = ident()
                 def check():
                     sample = native.sample(read_config(hmstate,case.target))
