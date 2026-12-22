@@ -1,0 +1,34 @@
+name: v2.2.1 version-bound host service unit staging
+on:
+  push:
+    paths:
+      - 'lib/v221_host_units.py'
+      - 'tests/test_v221_host_units.py'
+      - '.github/workflows/v221-host-service-units.yml'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Static service unit and negative state tests
+        run: python -m unittest -v tests.test_v221_host_units
+      - name: Official signed components and staged generation
+        run: |
+          set -euo pipefail
+          python -m pip install cryptography==50.0.2
+          python bin/hb-v221-stage --cache "$RUNNER_TEMP/units-cache" --fetch
+          python bin/hb-v221-prepare --cache "$RUNNER_TEMP/units-cache" --target "$RUNNER_TEMP/units-generation"
+          python -m lib.v221_host_units --generation "$RUNNER_TEMP/units-generation"
+          test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-tep.service"
+          test -f "$RUNNER_TEMP/units-generation/host-services/units/hashburst-aggregator.service"
+          echo V221_VERSION_BOUND_HOST_UNITS=PASS
+          echo V221_FULLNODE_HOST_START_STOP_ROLLBACK=NOT_TESTED
