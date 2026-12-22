@@ -44,7 +44,12 @@ def isolated():
         require(os.statvfs(path).f_flag & os.ST_RDONLY, 'read-only mount required: '+path)
     for path in ('/run/docker.sock', '/run/systemd/private', '/run/dbus/system_bus_socket'):
         try:
-            require(not stat.S_ISSOCK(os.stat(path).st_mode), 'host control socket exposed')
+            info = os.stat(path)
+            # systemd's inaccessible socket sentinel is itself a socket inode
+            # with mode 000. Check access and mode, not inode type alone.
+            require(not stat.S_ISSOCK(info.st_mode) or
+                    (stat.S_IMODE(info.st_mode) == 0 and not os.access(path, os.W_OK)),
+                    'host control socket exposed: '+path)
         except (FileNotFoundError, PermissionError):
             pass
 
