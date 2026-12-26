@@ -399,4 +399,3 @@ if [ "$ROLE" != blockchain ]; then
 fi
 
 echo "Installation complete. State: /etc/hashburst/install-state.json"
-
