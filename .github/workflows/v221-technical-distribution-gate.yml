@@ -1,4 +1,4 @@
-name: v2.2.1 private technical distribution gate
+name: v2.2.1 private technical distribution gate (immutable release)
 on:
   pull_request:
   push:
@@ -14,13 +14,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # v2.2.1 authority is immutable. New runtime maintenance branches
+      # must be tested separately and never inherit the v2.2.1 host proof.
       - uses: actions/checkout@v4
         with:
+          ref: 5498d8a027cc3f9c451f1d3adcca84582ae32458
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: |
+      - name: Pinned v2.2.1 source scope and historical host proof
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 5498d8a027cc3f9c451f1d3adcca84582ae32458
           python -B -m unittest -v tests.test_v221_technical_release
           python -B -m lib.v221_technical_release --commit "$(git rev-parse HEAD)"
+          echo V221_IMMUTABLE_RELEASE_SOURCE_SCOPE=PASS
+          echo V222_RUNTIME_ACCEPTANCE=NOT_INHERITED

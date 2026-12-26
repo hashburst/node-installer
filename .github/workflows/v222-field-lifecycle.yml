@@ -1,6 +1,14 @@
 name: Field lifecycle regression
 on:
   pull_request:
+    paths:
+      - 'lib/v221_persistent_bootstrap.py'
+      - 'lib/v221_persistent_runtime.py'
+      - 'lib/v221_portable_bootstrap.py'
+      - 'lib/v221_mainnet_observer_lifecycle.py'
+      - 'hbfiles/**'
+      - 'tests/test_v222_*'
+      - '.github/workflows/v222-field-lifecycle.yml'
   push:
     branches:
       - fix/v222-field-lifecycle
@@ -17,6 +25,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: System Python dependencies
         run: |
           sudo apt-get update
@@ -25,3 +36,6 @@ jobs:
       - name: Real HB Files, Aggregator and controller regressions
         run: |
           /usr/bin/python3 -B -m unittest -v tests.test_v222_field_lifecycle tests.test_v221_persistent_bootstrap tests.test_v221_mainnet_observer_lifecycle
+      - name: v2.2.2 source scope and v2.2.1 signature separation
+        if: github.head_ref == 'fix/v222-field-lifecycle' || github.ref == 'refs/heads/fix/v222-field-lifecycle'
+        run: /usr/bin/python3 -B -m unittest -v tests.test_v222_source_scope
