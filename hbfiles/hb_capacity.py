@@ -65,11 +65,14 @@ class CapacityAccountant:
 
     # ---- capacita' fisica (da ZFS) -----------------------------------------
     def physical(self) -> dict:
-        quota = _zfs_get("quota")          # tetto dedicato ZFS (es. 5 TB sul nodo storage con quota dedicata)
-        used = _zfs_get("used")            # usato reale dal dataset ZFS
-        avail = _zfs_get("available")      # disponibile ZFS
-
         backend = os.environ.get("HB_STORAGE_BACKEND", "auto").lower()
+        # Explicit filesystem profiles must never execute ZFS, including on
+        # hosts with ZFS tools installed but no accessible dataset.
+        quota = used = avail = None
+        if backend != "disk" and backend != "filesystem":
+            quota = _zfs_get("quota")
+            used = _zfs_get("used")
+            avail = _zfs_get("available")
         if backend == "zfs":
             if quota is None:
                 return {"quota_bytes": None, "used_bytes": None, "available_bytes": None,
@@ -116,7 +119,7 @@ class CapacityAccountant:
         try:
             import subprocess
             out = subprocess.run(["du", "-sb", self._storage_path()],
-                                 capture_output=True, text=True, timeout=30)
+                                 capture_output=True, text=True, timeout=3 if os.environ.get("HB_FILES_DEPENDENCY_MODE") == "isolated" else 30)
             if out.returncode == 0:
                 return int(out.stdout.split()[0])
         except Exception:

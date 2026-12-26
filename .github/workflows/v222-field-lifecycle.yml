@@ -1,0 +1,27 @@
+name: Field lifecycle regression
+on:
+  pull_request:
+  push:
+    branches:
+      - fix/v222-field-lifecycle
+permissions:
+  contents: read
+jobs:
+  field:
+    name: Private runtime HTTP and transactions (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: System Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-cryptography python3-pexpect libhwloc15
+          /usr/bin/python3 -B -c "import ctypes; ctypes.CDLL('libhwloc.so.15')"
+      - name: Real HB Files, Aggregator and controller regressions
+        run: |
+          /usr/bin/python3 -B -m unittest -v tests.test_v222_field_lifecycle tests.test_v221_persistent_bootstrap tests.test_v221_mainnet_observer_lifecycle

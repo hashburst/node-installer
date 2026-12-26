@@ -45,7 +45,22 @@ IPFS_PRIVATE_API = os.environ.get('HB_IPFS_PRIVATE_API', 'http://127.0.0.1:5011'
 _ipfs = hb_ipfs.IPFSClient(IPFS_PRIVATE_API)
 _accountant = None  # PATCH-GRADINO-3: inizializzato in main() con il registry
 
+# The persistent private graph does not run an IPFS daemon or the historical
+# TEP discovery endpoint. Report that explicitly, not as connected/healthy.
+# All other deployments retain their existing dependency probes.
+ISOLATED_DEPENDENCIES = os.environ.get("HB_FILES_DEPENDENCY_MODE") == "isolated"
+if ISOLATED_DEPENDENCIES and not (
+    os.environ.get("HB_FILES_BIND") == "127.0.0.1"
+    and os.environ.get("HB_STORAGE_BACKEND") == "disk"
+    and os.environ.get("HB_IPFS_PRIVATE_API") == "http://127.0.0.1:1"
+    and os.environ.get("HB_REPL_HOOK_ENABLED") == "0"
+    and os.environ.get("HB_LIFECYCLE_SANDBOX") == "1"
+):
+    raise ValueError("isolated HB Files dependency profile requires private disk runtime")
+
 def _ipfs_peer_count():
+    if ISOLATED_DEPENDENCIES:
+        return None
     # PATCH-PUBLIC-SUMMARY: conta i peer della rete IPFS privata (solo numero)
     import urllib.request, json as _json
     try:
@@ -332,6 +347,8 @@ class Storage:
 # ── TEP / network helpers ──────────────────────────────────────────────────────
 
 def get_tep_pubkey() -> str:
+    if ISOLATED_DEPENDENCIES:
+        return ""
     try:
         import urllib.request
         with urllib.request.urlopen(TEP_API, timeout=3) as r:
@@ -357,12 +374,18 @@ class HBFilesHandler(BaseHTTPRequestHandler):
 
     def send_json(self, data, code=200):
         body = json.dumps(data, indent=2, default=str).encode()
-        self.send_response(code)
-        self.send_header('Content-Type', 'application/json')
-        self.send_header('Content-Length', str(len(body)))
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # A disconnected client is not a second application failure.
+            # Do not log paths, credentials, or retry a response already begun.
+            LOG.info("HTTP response client disconnected (status=%d)", code)
+            self.close_connection = True
 
     def send_err(self, msg, code=400):
         self.send_json({'error': msg}, code)
@@ -423,7 +446,10 @@ class HBFilesHandler(BaseHTTPRequestHandler):
                 'tep_node':  f'tep://{pk}' if pk else '',
                 'server_ip': get_server_ip(),
                 'storage':   _storage.storage_stats(),
-                'ipfs_private': _ipfs.is_alive(),
+                'ipfs_private': False if ISOLATED_DEPENDENCIES else _ipfs.is_alive(),
+                'dependency_mode': 'isolated' if ISOLATED_DEPENDENCIES else 'normal',
+                'ipfs_readiness': 'not-configured' if ISOLATED_DEPENDENCIES else 'probed',
+                'tep_discovery': 'not-configured' if ISOLATED_DEPENDENCIES else 'probed',
                 'capacity': (_accountant.commerciable() if _accountant else None),
             })
             return
