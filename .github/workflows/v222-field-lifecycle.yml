@@ -11,6 +11,7 @@ on:
       - '.github/workflows/v222-field-lifecycle.yml'
   push:
     branches:
+      - main
       - fix/v222-field-lifecycle
 permissions:
   contents: read
