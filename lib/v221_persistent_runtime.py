@@ -38,17 +38,73 @@ def freeport():
         sock.bind(("127.0.0.1",0))
         return sock.getsockname()[1]
 
-def http(port,path,code=200):
-    c=HTTPConnection("127.0.0.1",port,timeout=5)
+class ProbeHTTPError(ValueError):
+    def __init__(self,status,expected):
+        self.status=status
+        super().__init__(f"application HTTP status mismatch: expected {expected}, got {status}")
+
+
+def http(port,path,code=200,timeout=10):
+    c=HTTPConnection("127.0.0.1",port,timeout=timeout)
     try:
         c.request("GET",path)
         r=c.getresponse()
-        require(r.status==code,"application HTTP status mismatch")
+        if r.status!=code: raise ProbeHTTPError(r.status,code)
         b=r.read(16*1024*1024+1)
         require(len(b)<=16*1024*1024,"application response too large")
         return b
     finally:
         c.close()
+
+def files_health(port,diagnostic=False):
+    for path, code in (("/health",200),("/api/public/storage-summary",200),("/api/files",401)):
+        started=time.monotonic()
+        observed={}
+        try:
+            payload=json.loads(http(port,path,code,timeout=10))
+            require(isinstance(payload,dict),"HB Files JSON object required")
+            observed["http_status"]=code
+            # Only known non-sensitive fields are logged, and unexpected
+            # strings are reduced to a boolean rather than echoed.
+            if path=="/health":
+                capacity=payload.get("capacity") or {}
+                storage=payload.get("storage") or {}
+                observed.update(status_ok=payload.get("status")=="ok",
+                    isolated=payload.get("dependency_mode")=="isolated",
+                    local_capacity_available=capacity.get("available") is True,
+                    ipfs_disabled=payload.get("ipfs_private") is False,
+                    quota_gb=capacity.get("physical_total_gb") if type(capacity.get("physical_total_gb")) in (int,float) else None)
+                require(payload.get("status")=="ok" and payload.get("dependency_mode")=="isolated"
+                        and payload.get("ipfs_private") is False
+                        and payload.get("ipfs_readiness")=="not-configured"
+                        and payload.get("tep_discovery")=="not-configured"
+                        and capacity.get("available") is True
+                        and capacity.get("physical_total_gb")==1
+                        and isinstance(storage.get("free_gb"),(int,float))
+                        and storage["free_gb"]>=0,"HB Files local health contract")
+            elif path=="/api/public/storage-summary":
+                observed.update(available=payload.get("available") is True,
+                    node_id_matches=payload.get("node_id")=="private-storage",
+                    logical_quota=payload.get("capacity_source")=="logical",
+                    quota_gb=payload.get("capacity_total_gb") if type(payload.get("capacity_total_gb")) in (int,float) else None,
+                    used_gb=payload.get("used_gb") if type(payload.get("used_gb")) in (int,float) else None)
+                require(payload.get("available") is True and payload.get("node_id")=="private-storage"
+                        and payload.get("role")=="secondary" and payload.get("capacity_source")=="logical"
+                        and payload.get("capacity_total_gb")==1
+                        and isinstance(payload.get("used_gb"),(int,float))
+                        and payload["used_gb"]>=0,"HB Files local quota contract")
+            else:
+                require(payload.get("error")=="Unauthorized","HB Files authentication contract")
+        except (OSError,ValueError,TypeError,AttributeError) as exc:
+            if isinstance(exc,ProbeHTTPError): observed["http_status"]=exc.status
+            print(json.dumps({"role":"HB_FILES","endpoint":path,"expected_http":code,
+                "result":"FAIL","error":type(exc).__name__,"observed":observed,
+                "elapsed_ms":round((time.monotonic()-started)*1000)}),flush=True)
+            raise
+        if diagnostic:
+            print(json.dumps({"role":"HB_FILES","endpoint":path,"expected_http":code,
+                "result":"PASS","observed":observed,"elapsed_ms":round((time.monotonic()-started)*1000)}),flush=True)
+    return True
 
 def hvm():
     if not obs.KEY.exists():
@@ -144,6 +200,7 @@ def serve(generation):
             HB_FILES_LOG=str(WORK/"persistent-files.log"),HB_LIST_JSON_PATH=str(registry),
             HB_FILES_GRANTS=str(filesstate/"grants.json"),STORAGE_DIR=str(filesstate/"data"),
             HB_STORAGE_BACKEND="disk",HB_CAPACITY_LIMIT_GB="1",HB_STORAGE_ROLE="secondary",
+            HB_FILES_DEPENDENCY_MODE="isolated",
             HB_ZFS_DATASET="hb-private-nonexistent",NODE_ID="private-storage",
             HB_ADMIN_SECRET=cred.read_text(),HB_FILES_BIND="127.0.0.1",HB_REPL_HOOK_ENABLED="0",
             HB_IPFS_PRIVATE_API="http://127.0.0.1:1",TEP_PUBKEY="",EXTERNAL_IP="127.0.0.1")
@@ -176,19 +233,28 @@ def serve(generation):
         fe["PYTHONPATH"]=str(base/"hbfiles")
         f=stack.enter_context(obs.process([sys.executable,"-B","-c",launch,"--port",str(fp)],
                                          WORK/f"files-{time.time_ns()}.log",env=fe))
+        files_ready=False
         def files_ok():
-            health=json.loads(http(fp,"/health"))
-            summary=json.loads(http(fp,"/api/public/storage-summary"))
-            http(fp,"/api/files",401)
-            return f.poll() is None and health["status"]=="ok" and summary["node_id"]=="private-storage" and summary["capacity_total_gb"]==1
-        obs.wait_health(files_ok,f)
+            nonlocal files_ready
+            ready=f.poll() is None and files_health(fp,diagnostic=not files_ready)
+            files_ready=ready
+            return ready
+        try:
+            obs.wait_health(files_ok,f,label="HB_FILES")
+        except Exception:
+            report("FAILED",reason="HB_FILES_HEALTH")
+            raise
         a=stack.enter_context(obs.process([sys.executable,"-B",str(base/"aggregator/hb_aggregator_server.py")],
                             WORK/f"aggregator-{time.time_ns()}.log",env=dict(env,HB_STORAGE_NODES=str(nodes),
                             HB_AGGREGATOR_PORT=str(ap),HB_AGGREGATOR_TIMEOUT="10")))
         def agg_ok():
-            r=json.loads(http(ap,"/api/network/storage"))
+            r=json.loads(http(ap,"/api/network/storage",timeout=15))
             return a.poll() is None and r["accounting_status"]=="primary-unavailable" and r["network"]["storage_nodes_online"]==1
-        obs.wait_health(agg_ok,a)
+        try:
+            obs.wait_health(agg_ok,a,label="AGGREGATOR")
+        except Exception:
+            report("FAILED",reason="AGGREGATOR_HEALTH")
+            raise
         # Deliberate last-role failure only in the explicitly designated isolated acceptance generation.
         occupied=None
         if generation=="failed":
@@ -218,4 +284,14 @@ def serve(generation):
 
 if __name__=="__main__":
     os.umask(0o077)
-    serve(read(APP/"selection.json")["generation"])
+    selection=read(APP/"selection.json")
+    try:
+        serve(selection["generation"])
+    except Exception as exc:
+        status=WORK/"persistent-status.json"
+        existing=read(status) if status.exists() else {}
+        if existing.get("token")!=selection["token"] or existing.get("phase")!="FAILED":
+            write(status,dict(schema="hb-v221-persistent-runtime-v1",phase="FAILED",
+                generation=selection["generation"],token=selection["token"],pid=os.getpid(),
+                automatic_production_apply=False,reason="RUNTIME_"+type(exc).__name__))
+        raise

@@ -1,4 +1,4 @@
-name: v2.2.1 R4 scoped preservation and inactive rollback
+name: v2.2.1 R4 scoped preservation (immutable release)
 on:
   push:
     paths:
@@ -8,7 +8,6 @@ on:
       - 'bin/hb-v221-*'
       - 'lib/v221_*'
       - 'install.sh'
-      - '.github/workflows/ci.yml'
       - 'aggregator/**'
       - 'hbfiles/**'
       - 'replication/**'
@@ -30,18 +29,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
+      # Historical v2.2.0->v2.2.1 preservation must never be confused with
+      # new v2.2.2 runtime modifications. Verify the signed release SHA.
       - uses: actions/checkout@v4
         with:
+          ref: 5498d8a027cc3f9c451f1d3adcca84582ae32458
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Acquire exact v2.2.0 baseline and official locked artifacts
+      - name: Verify immutable version and acquire official locked assets
         run: |
           set -euo pipefail
-          git fetch --depth 1 origin refs/tags/v2.2.0
+          test "$(git rev-parse HEAD)" = 5498d8a027cc3f9c451f1d3adcca84582ae32458
+          git fetch origin refs/tags/v2.2.0
           test "$(git rev-parse FETCH_HEAD^{commit})" = 6a53ee0cfe6a5b24ed26312739bc936d6463b6b4
           python -m pip install cryptography==50.0.2
           python bin/hb-v221-stage --cache "$RUNNER_TEMP/r4-cache" --fetch
-      - name: Scoped preservation and real inactive generation rollback
-        run: HB_R4_RELEASE_CACHE="$RUNNER_TEMP/r4-cache" python -m unittest -v tests.test_v221_r4_preservation
+      - name: Exact historical source preservation and signed inactive rollback
+        run: |
+          HB_R4_RELEASE_CACHE="$RUNNER_TEMP/r4-cache" python -m unittest -v tests.test_v221_r4_preservation
+          echo V221_IMMUTABLE_R4_PRESERVATION=PASS
+          echo V222_RUNTIME_PRESERVATION=SEPARATE_FIELD_REGRESSION

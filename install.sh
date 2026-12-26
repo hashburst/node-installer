@@ -4,13 +4,13 @@ set -euo pipefail
 # v2.2.1 inactive component preparation; no activation.
 if [ "${1:-}" = --prepare-v221 ]; then
   shift
-  exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-prepare" "$@"
+  exec python3 -B "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-prepare" "$@"
 fi
 
 # v2.2.1 verified upstream staging; no service or identity changes.
 if [ "${1:-}" = --stage-v221 ]; then
   shift
-  exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-stage" "$@"
+  exec python3 -B "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-stage" "$@"
 fi
 
 # The historical live installer remains a compatibility path, not v2.2.1.
@@ -20,7 +20,7 @@ if [ "${1:-}" = --version ]; then
 fi
 if [ "${1:-}" = --bootstrap-v221 ]; then
   shift
-  exec python3 "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-bootstrap" "$@"
+  exec python3 -B "$(dirname "${BASH_SOURCE[0]}")/bin/hb-v221-bootstrap" "$@"
 fi
 VERSION="2.1.6"
 ROLE="storage"                    # storage | full | blockchain | edge

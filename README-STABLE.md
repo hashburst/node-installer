@@ -1,11 +1,20 @@
-# HashBurst Node Installer — Stable deployment profiles (v2.1.6)
+# HashBurst Node Installer: stable deployment profiles
 
-This file keeps the current deployment profiles and operational notes for the
-published v2.1.6 release. Historical release-specific regression files remain in
-the repository and are intentionally not renamed.
+The published v2.2.1 release provides a signed private persistent bootstrap,
+not a connected mainnet deployment. See the [official release](https://github.com/hashburst/node-installer/releases/tag/v2.2.1)
+and [portable bootstrap instructions](docs/foundation/R4-PERSISTENT-PORTABLE-BOOTSTRAP.md).
+Start on a dedicated Linux x86_64 system with Python >= 3.10, systemd,
+cgroup v2, executable /opt, Ed25519/PTy support and a compatible libhwloc.so.15.
+A maintenance candidate is not an official release until signed and published.
 
-Run the current CI/release checks before changing production. The canonical
-installer version is `2.1.6`.
+Use the full signed assets directory, not the extracted portable archive;
+verify both signatures, pinned public signing key and archive digests. Preserve
+existing installations and state. No production activation is implied.
+
+## Historical v2.1.6 live deployment profiles
+
+The following legacy operational notes are retained for existing deployments,
+not instructions for installing the current signed private bootstrap.
 
 ## Deployment profiles for the current network
 

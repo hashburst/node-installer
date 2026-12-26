@@ -131,17 +131,60 @@ def tep_health(obj, pins):
             and type(obj.get("finalized_count")) is int and obj["finalized_count"] > 0)
 
 
-def wait_health(probe, process, timeout=120):
+def wait_health(probe, process, timeout=120, label="runtime"):
     end = time.monotonic() + timeout
+    last = "predicate false"
     while time.monotonic() < end:
-        require(process.poll() is None, "native process exited before health")
+        require(process.poll() is None, f"{label}: native process exited before health")
         try:
             if probe():
                 return
-        except (OSError, ValueError):
-            pass
+            last = "predicate false"
+        except (OSError, ValueError, TypeError) as exc:
+            last = type(exc).__name__
         time.sleep(.25)
-    raise RuntimeError("application health did not establish")
+    raise RuntimeError(f"{label}: application health did not establish ({last})")
+
+
+def live_group_members(pgid):
+    """Linux process group membership; zombies are not executing processes."""
+    live = []
+    for path in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            # comm can contain spaces/parentheses; fields follow its final ')'.
+            fields = path.read_text().rsplit(")", 1)[1].split()
+            if int(fields[2]) == pgid and fields[0] not in ("Z", "X"):
+                live.append(int(path.parent.name))
+        except (FileNotFoundError, ProcessLookupError, IndexError, ValueError):
+            continue
+    return live
+
+
+def terminate_group(child, require_graceful=False):
+    pgid=child.pid
+    def send(sig):
+        try:
+            os.killpg(pgid,sig)
+        except ProcessLookupError:
+            pass
+    if child.poll() is None or live_group_members(pgid):
+        send(signal.SIGTERM)
+    end=time.monotonic()+45
+    while time.monotonic()<end:
+        child.poll()  # reap the direct child even if it already exited
+        if child.returncode is not None and not live_group_members(pgid):
+            if require_graceful:
+                require(child.returncode==0,"native graceful stop exit mismatch")
+            return
+        time.sleep(.1)
+    send(signal.SIGKILL)
+    end=time.monotonic()+10
+    while time.monotonic()<end:
+        child.poll()
+        if child.returncode is not None and not live_group_members(pgid):
+            raise RuntimeError("runtime required forced termination")
+        time.sleep(.1)
+    raise RuntimeError("live runtime process group remains")
 
 
 @contextlib.contextmanager
@@ -149,26 +192,23 @@ def process(argv, log, env=None, require_graceful=False):
     with open(log, "xb") as stream:
         child = subprocess.Popen(argv, cwd=WORK, env=env, stdin=subprocess.DEVNULL,
                                  stdout=stream, stderr=stream, start_new_session=True)
+        primary=None
         try:
             yield child
+        except BaseException as exc:
+            primary=exc
+            raise
         finally:
-            if child.poll() is None:
-                os.killpg(child.pid, signal.SIGTERM)
-                try:
-                    child.wait(timeout=45)
-                except subprocess.TimeoutExpired:
-                    os.killpg(child.pid, signal.SIGKILL)
-                    child.wait(timeout=10)
-                    raise RuntimeError("graceful runtime stop not verified")
-                if require_graceful:
-                    require(child.returncode == 0, "native graceful stop exit mismatch")
             try:
-                os.killpg(child.pid, 0)
-            except ProcessLookupError:
-                pass
-            else:
-                raise RuntimeError("runtime process group remains")
-
+                terminate_group(child,require_graceful)
+            except Exception as cleanup:
+                if primary is None:
+                    raise
+                # Preserve the original application error; report cleanup
+                # separately. The controller still verifies the systemd cgroup.
+                print(f"RUNTIME_CLEANUP=HOLD error={type(cleanup).__name__}",file=sys.stderr,flush=True)
+                if hasattr(primary,"add_note"):
+                    primary.add_note("Runtime group cleanup failed; inspect managed cgroup.")
 
 def no_listener(port):
     with socket.socket() as sock:

@@ -169,11 +169,11 @@ def verify_source_tree(installer,commit,source=ROOT):
         pp=PurePosixPath(name)
         require(not pp.is_absolute() and ".." not in pp.parts and str(pp)==name,"unsafe signed path")
         p=source/name
-        require(p.resolve()==p and sha(p)==meta["sha256"],"source differs from signed release")
+        require(p.resolve()==p and sha(p)==meta["sha256"],f"source differs from signed release: {name}")
     for directory in ("lib","bin","tests"):
         for p in (source/directory).rglob("*"):
             require(not p.is_symlink() and (p.is_dir() or p.relative_to(source).as_posix() in expected),
-                    "unlisted executable source")
+                    f"unlisted executable source: {p.relative_to(source).as_posix()}")
 
 def extract_installer(installer,commit,target):
     """Copy exact officially signed archive, not the current Git workspace."""
