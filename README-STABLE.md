@@ -1,22 +1,22 @@
-# HashBurst Node Installer: stable deployment profiles
+# HashBurst Node Installer deployment profiles
 
-The published v2.2.1 release provides a signed private persistent bootstrap,
-not a connected mainnet deployment. See the [official release](https://github.com/hashburst/node-installer/releases/tag/v2.2.1)
-and [portable bootstrap instructions](docs/foundation/R4-PERSISTENT-PORTABLE-BOOTSTRAP.md).
-Start on a dedicated Linux x86_64 system with Python >= 3.10, systemd,
-cgroup v2, executable /opt, Ed25519/PTy support and a compatible libhwloc.so.15.
-A maintenance candidate is not an official release until signed and published.
+## Signed private bootstrap v2.2.2
 
-Use the full signed assets directory, not the extracted portable archive;
-verify both signatures, pinned public signing key and archive digests. Preserve
-existing installations and state. No production activation is implied.
+[Official release](https://github.com/hashburst/node-installer/releases/tag/v2.2.2) · [Download and verification](README.md#download-and-verify-v222) · [English](docs/operations/INSTALLER-v2.2.2-EN.md) · [Italiano](docs/operations/INSTALLER-v2.2.2-IT.md)
+
+Use a dedicated Linux x86_64 host with Python 3.10+, systemd, cgroup v2,
+an executable `/opt`, `cryptography`, `pexpect` and native `libhwloc.so.15`.
+Keep all 11 release assets together and verify both Ed25519 signatures, the
+independently pinned signing key and the archive digests before extraction.
+
+The isolated test covers seven private roles, identity continuity across
+restart and rollback. Preserve existing installations and state. Deployment
+to production, live TEP federation and connected HVM mainnet remain outside
+the scope of this test.
 
 ## Historical v2.1.6 live deployment profiles
 
-The following legacy operational notes are retained for existing deployments,
-not instructions for installing the current signed private bootstrap.
-
-## Deployment profiles for the current network
+These profiles document existing v2.1.6 deployments. Use the v2.2.2 guide above for new field tests.
 
 ### 85.233.199.35 - primary storage / master-node
 
