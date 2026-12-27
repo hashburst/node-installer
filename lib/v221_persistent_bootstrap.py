@@ -93,7 +93,7 @@ def unit_text(root, native=""):
     require(not native or re.fullmatch(r"/opt/hb-v221-native\.[A-Za-z0-9]+/native/extracted/usr/lib/x86_64-linux-gnu",native),
             "unexpected native library path")
     return f"""[Unit]
-Description=HashBurst v2.2.1 private persistent runtime (nonproductive)
+Description=HashBurst v2.2.2 private persistent runtime (nonproductive)
 [Service]
 Type=exec
 RootDirectory={j}
@@ -157,7 +157,7 @@ def stage(root,retained,evidence,commit,portable=None,installer=None):
     if portable is not None:
         require(installer is not None and retained is None and evidence is None,"signed portable source is exclusive")
         import tempfile
-        from lib.v221_portable_bootstrap import extract, verify_source_tree
+        from lib.v222_release import extract, verify_source_tree
         verify_source_tree(installer,commit,ROOT)
         with tempfile.TemporaryDirectory(prefix="hb-v221-public-",dir="/opt") as d:
             old=Path(d)
@@ -235,7 +235,7 @@ def _stage_jail(root,old,commit,installer=None):
     stage_release(cache/BUNDLE,j/"app/tep")
     (j/"app/installer").mkdir(mode=0o755)
     if installer is not None:
-        from lib.v221_portable_bootstrap import extract_installer
+        from lib.v222_release import extract_installer
         extract_installer(installer,commit,j/"app/installer")
     else:
         # Exact Git source, safe regular-file extraction also on Python 3.10.
