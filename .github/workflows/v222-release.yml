@@ -1,0 +1,69 @@
+name: Installer v2.2.2 unsigned technical distribution
+on:
+  push:
+    branches: [main, release/v2.2.2-technical-distribution]
+    paths:
+      - '.github/workflows/v222-release.yml'
+      - 'lib/v222_*.py'
+      - 'tests/test_v222_release.py'
+      - 'tools/v222-private-acceptance.sh'
+      - 'docs/operations/INSTALLER-v2.2.2-*.md'
+  pull_request:
+    paths:
+      - '.github/workflows/v222-release.yml'
+      - 'lib/v222_*.py'
+      - 'tests/test_v222_release.py'
+      - 'tools/v222-private-acceptance.sh'
+      - 'docs/operations/INSTALLER-v2.2.2-*.md'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the source and prepare system Python
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash -n install.sh
+          bash -n tools/v222-private-acceptance.sh
+          bash install.sh --version | grep -F 'Installer v2.2.2'
+          /usr/bin/python3 -B -c 'from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey'
+      - name: Acquire the pinned public component input
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            --max-time 180 --max-filesize 31000000 --output "$RUNNER_TEMP/public.tar.gz" \
+            'https://github.com/hashburst/node-installer/releases/download/v2.2.1/HashBurst-v2.2.1-public-bootstrap.tar.gz'
+      - name: Rebuild both archives twice and compare every byte
+        run: |
+          set -euo pipefail
+          for n in one two; do
+            /usr/bin/python3 -B -m lib.v222_release build --commit "$GITHUB_SHA" \
+              --input "$RUNNER_TEMP/public.tar.gz" --directory "$RUNNER_TEMP/$n"
+          done
+          diff -r "$RUNNER_TEMP/one" "$RUNNER_TEMP/two"
+          (cd "$RUNNER_TEMP/one" && sha256sum -c SHA256SUMS && cat SHA256SUMS)
+          echo V222_REPRODUCIBLE_CANDIDATE=PASS
+      - name: Exercise the exact candidate with an ephemeral key on a disposable copy
+        run: |
+          set -euo pipefail
+          HB_V222_REAL_INPUT="$RUNNER_TEMP/one" /usr/bin/python3 -B -m unittest -v \
+            tests.test_v222_release tests.test_v222_field_lifecycle tests.test_v221_persistent_bootstrap
+          diff -r "$RUNNER_TEMP/one" "$RUNNER_TEMP/two"
+          echo V222_OFFICIAL_SIGNATURE=NOT_APPLIED
+          echo V222_SYSTEMD_ACCEPTANCE=NOT_TESTED_IN_CI
+          echo PRODUCTION_ACTIVATION=NO
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: hb-v222-unsigned-${{ github.sha }}
+          path: ${{ runner.temp }}/one/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
