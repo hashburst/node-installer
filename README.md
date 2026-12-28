@@ -1,45 +1,62 @@
-# HashBurst Node Installer v2.2.0
+# HashBurst Node Installer v2.2.2
 
-HashBurst Node Installer is the production installation and lifecycle layer for
-deploying an authorized HashBurst node from published release artifacts.
+[**Download the signed release**](https://github.com/hashburst/node-installer/releases/tag/v2.2.2) · [English](docs/operations/INSTALLER-v2.2.2-EN.md) · [Italiano](docs/operations/INSTALLER-v2.2.2-IT.md)
 
-Version 2.2.0 introduces the production HVM release flow validated through the
-Node Installer production acceptance process.
+Version 2.2.2 provides a private bootstrap for isolated Linux hosts. It improves
+HB Files health checks, checks for native `libhwloc.so.15` before staging and
+tests recovery after a failed first start. The seven-role test covers restart,
+identity continuity and rollback. HM1 and AI1 remain on standby.
 
-## Production installation model
+The test does not certify connected HVM mainnet or live TEP federation.
+Production activation, automatic rollout and mining require separate authorization.
+
+## Download and verify v2.2.2
+
+Download **all 11 release assets** into a new directory. The two archives are
+
+- [HashBurst-Node-Installer-v2.2.2.tar.gz](https://github.com/hashburst/node-installer/releases/download/v2.2.2/HashBurst-Node-Installer-v2.2.2.tar.gz)
+- [HashBurst-v2.2.2-public-bootstrap.tar.gz](https://github.com/hashburst/node-installer/releases/download/v2.2.2/HashBurst-v2.2.2-public-bootstrap.tar.gz)
+
+Keep both archives with the two signed payloads, their signatures, the public
+key, checksums, manifest, provenance and SBOM. GitHub's generated source archives
+are separate from these assets.
+
+Use a clean checkout of [the release commit](https://github.com/hashburst/node-installer/commit/1ac3542ac5d8ab0c6715b6d6c3249afbe9c07d0e),
+Python 3.10+ and `cryptography`. Check the signing key's DER SHA-256 fingerprint
+against an independently trusted reference. Set `ASSETS` to the absolute path
+of the directory containing the 11 files. From the repository root, run
+
+```bash
+set -eu
+COMMIT=1ac3542ac5d8ab0c6715b6d6c3249afbe9c07d0e
+test "$(git rev-parse 'refs/tags/v2.2.2^{commit}')" = "$COMMIT"
+test "$(git rev-parse HEAD)" = "$COMMIT"
+python3 -B -m lib.v222_release verify --directory "${ASSETS:?Set ASSETS first}" --commit "$COMMIT"
+```
+
+Continue only after `V222_DUAL_ED25519_VERIFICATION=PASS`. For the isolated
+Linux field test, start at section 3 of the [English guide](docs/operations/INSTALLER-v2.2.2-EN.md)
+or [guida italiana](docs/operations/INSTALLER-v2.2.2-IT.md). Preserve existing
+installations and state.
+
+## Installation model and lifecycle
 
 The installer separates release authority, node-specific configuration,
 identity, service activation and lifecycle management.
 
-The production flow provides:
+For authorized deployments, the lifecycle includes the following steps.
 
-1. acquisition of an authorized published release;
-2. cryptographic verification of release artifacts;
-3. installation into an immutable local release store;
-4. validated import of authorized node-specific runtime configuration;
-5. local enrollment and identity binding;
-6. system service generation using the authorized runtime configuration;
-7. health and readiness verification;
+1. acquisition of an authorized published release.
+2. cryptographic verification of release artifacts.
+3. installation into an immutable local release store.
+4. validated import of authorized node-specific runtime configuration.
+5. local enrollment and identity binding.
+6. system service generation using the authorized runtime configuration.
+7. health and readiness verification.
 8. verified upgrade and rollback between immutable releases.
 
 The installer does not synthesize network authority data such as node identity,
 bootnodes, checkpoints or validator identity.
-
-## Release verification
-
-Published releases must be verified before installation.
-
-At minimum, operators should verify:
-
-- the release version;
-- the source commit recorded by the release;
-- the release manifest;
-- SHA-256 checksums for published artifacts;
-- the expected release provenance;
-- any release signature supplied with the published distribution.
-
-Do not install an artifact whose digest differs from the value published by the
-release authority.
 
 ## Runtime configuration
 
@@ -86,15 +103,11 @@ preserved under:
 The authoritative complete source trees remain preserved by their corresponding
 Git tags.
 
-Version 2.2.0 does not redefine or modify those historical releases.
-
-## Documentation
-
-- [Production acceptance](docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md)
-- [v2.2.0 release notes](docs/RELEASE-v2.2.0.md)
-- [Engineering nomenclature](docs/ENGINEERING-NOMENCLATURE.md)
-- [Installation and verification](docs/INSTALL-v2.2.0.md)
-- [Historical Node Installer releases](archive/node-installer/README.md)
+The v2.2.0 [release notes](docs/RELEASE-v2.2.0.md),
+[installation guide](docs/INSTALL-v2.2.0.md) and
+[production acceptance record](docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md)
+describe that earlier release. For the previous private bootstrap, see
+[v2.2.1](https://github.com/hashburst/node-installer/releases/tag/v2.2.1).
 
 ## Repository
 
@@ -103,3 +116,5 @@ consume authorized HashBurst releases.
 
 Blockchain consensus and runtime development remain separate from installer
 release composition and lifecycle management.
+
+See the [engineering nomenclature](docs/ENGINEERING-NOMENCLATURE.md) for terminology.
