@@ -1,5 +1,10 @@
 """Reproducible PRODUCTIVE distribution candidate, with separate service authorization."""
 import argparse
+import io
+import os
+import shutil
+import stat
+import tarfile
 import json
 from pathlib import Path
 import re
@@ -134,14 +139,125 @@ def check(root, directory, commit, upstream, signed):
         return manifest
 
 
+def _trusted_stage(directory, commit, approved_payload):
+    """Check all eleven public assets and return only immutable software bytes.
+
+    The caller has reviewed the release payload digest independently. This
+    host-side check needs no git checkout, private key or old bootstrap.
+    """
+    require(re.fullmatch("[a-f0-9]{40}", commit) and
+            re.fullmatch("[a-f0-9]{64}", approved_payload), "release pins required")
+    root = Path(directory)
+    expected = set(UNSIGNED) | {"SHA256SUMS", PUBLIC} | {v for pair in SIGNATURES for v in pair}
+    require(root.resolve() == root.absolute() and root.is_dir()
+            and {p.name for p in root.iterdir()} == expected, "release inventory mismatch")
+    read = lambda name, size: previous.authority.content(root, name, size)
+    key = serialization.load_pem_public_key(read(PUBLIC, 4096))
+    require(isinstance(key, Ed25519PublicKey)
+            and previous.authority.fingerprint(key) == previous.authority.PIN, "untrusted key")
+    payloads = []
+    for name, sig in SIGNATURES:
+        raw = read(name, 65536)
+        key.verify(read(sig, 64), raw)
+        payloads.append(raw)
+    require(sha(payloads[0]) == approved_payload, "unreviewed release")
+    manifest = read("manifest.json", 4*1024*1024)
+    content = read(COMPONENTS, 128*1024*1024)
+    hashes = {name: previous.inputs.sha(root/name) for name in UNSIGNED}
+    require(sha(manifest) == hashes["manifest.json"] and sha(content) == hashes[COMPONENTS],
+            "asset changed during verification")
+    sums = previous.checksums(hashes)
+    require(sums == read("SHA256SUMS", 65536), "checksum inventory mismatch")
+    hashes["SHA256SUMS"] = sha(sums)
+    doc = json.loads(manifest, object_pairs_hook=unique_object)
+    tree = doc["source_tree"]
+    require(re.fullmatch("[a-f0-9]{40}", tree), "invalid source tree")
+    meta = dict(version=VERSION, source_commit=commit, source_tree=tree, archive=ARCHIVE,
+                archive_sha256=hashes[ARCHIVE], components=COMPONENTS, components_sha256=hashes[COMPONENTS],
+                component_lock_sha256=LOCK_SHA, **SCOPE)
+    require(payloads[0] == canonical(dict(schema="hashburst-v223-release-v1", assets=hashes, **meta))
+            and payloads[1] == canonical(dict(schema="hashburst-v223-components-v1",
+                                             release_payload_sha256=approved_payload, **meta)),
+            "release scope, source or signature binding mismatch")
+    require(manifest == canonical(dict(schema="hashburst-v223-manifest-v1", files=doc["files"],
+                                        component_files=doc["component_files"], **meta)), "manifest policy")
+    lock = (ROOT / LOCK).read_bytes()
+    require(sha(lock) == LOCK_SHA, "local lock mismatch")
+    spec = json.loads(lock, object_pairs_hook=unique_object)
+    allowed = {k for k in previous.inputs.allowed() if k.startswith("app/cache/")} | {
+        "app/one/hashburst-mainnet", "app/protocol.freeze.json"}
+    pins = {"app/cache/"+v["asset"]:v["sha256"] for v in [*spec["assets"], spec["tep_observer"]]}
+    pins.update({"app/one/hashburst-mainnet":previous.inputs.HVM_RUNTIME_SHA,
+                 "app/protocol.freeze.json":previous.inputs.PROTOCOL_SHA})
+    inventory = doc["component_files"]
+    require(set(inventory) == allowed and all(inventory[k]["sha256"] == digest
+            for k, digest in pins.items()), "component lock violation")
+    return content, inventory
+
+
+def _stage(content, inventory, parent, commit, digest):
+    """Stage data with exclusive creates. The completion record is written last."""
+    parent = Path(parent)
+    info = parent.lstat()
+    require(parent.is_absolute() and parent.resolve() == parent and stat.S_ISDIR(info.st_mode)
+            and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700,
+            "private staging parent required")
+    target = parent / (PRODUCT + "-" + commit)
+    target.mkdir(mode=0o700)
+    try:
+        total = 0
+        seen = set()
+        with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as archive:
+            for m in archive:
+                previous.member_path(m.name)
+                require(m.name in inventory and m.name not in seen and m.type == tarfile.REGTYPE
+                        and not m.issparse() and not m.linkname, "invalid member")
+                mode = "100755" if m.name == "app/one/hashburst-mainnet" else "100644"
+                total += m.size
+                require(0 <= m.size <= 64*1024**2 and total <= 128*1024**2
+                        and m.mode == (int(mode, 8) & 0o777), "invalid size or mode")
+                raw = archive.extractfile(m).read(m.size+1)
+                require(len(raw) == m.size and inventory[m.name] == dict(mode=mode, sha256=sha(raw)),
+                        "invalid component bytes")
+                output = target / m.name
+                output.parent.mkdir(exist_ok=True, parents=True, mode=0o700)
+                with output.open("xb") as f:
+                    f.write(raw)
+                output.chmod(0o400)
+                require(previous.inputs.sha(output) == inventory[m.name]["sha256"], "stage readback")
+                seen.add(m.name)
+        require(seen and seen == set(inventory), "incomplete software staging")
+        record = canonical(dict(source_commit=commit, release_payload_sha256=digest, **SCOPE,
+                                components=inventory, production_activation=False))
+        receipt = target / "staged.json"
+        with receipt.open("xb") as f:
+            f.write(record)
+        receipt.chmod(0o400)
+        return target
+    except BaseException:
+        shutil.rmtree(target)
+        raise
+
+
+def stage(directory, commit, approved_payload, parent):
+    content, inventory = _trusted_stage(directory, commit, approved_payload)
+    return _stage(content, inventory, parent, commit, approved_payload)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("profile","build","check-unsigned","verify"))
+    parser.add_argument("action", choices=("profile","build","check-unsigned","verify","stage"))
     parser.add_argument("--commit")
     parser.add_argument("--input",type=Path)
     parser.add_argument("--directory",type=Path)
+    parser.add_argument("--approved-payload-sha256")
+    parser.add_argument("--stage-parent", type=Path)
     opt = parser.parse_args()
-    if opt.action != "profile":
+    if opt.action == "stage":
+        if not (opt.commit and opt.approved_payload_sha256 and opt.directory and opt.stage_parent):
+            parser.error("--commit, --approved-payload-sha256, --directory and --stage-parent required")
+        stage(opt.directory, opt.commit, opt.approved_payload_sha256, opt.stage_parent)
+    elif opt.action != "profile":
         if not (opt.commit and opt.input and opt.directory):
             parser.error("--commit, --input and --directory required")
         if opt.action == "build":
@@ -149,7 +265,8 @@ def main():
         else:
             check(ROOT,opt.directory,opt.commit,opt.input,opt.action=="verify")
     print(json.dumps(dict(**SCOPE,version=VERSION,operation=opt.action,
-                          signatures_verified=opt.action=="verify",production_activation=False),
+                          signatures_verified=opt.action in ("verify", "stage"),
+                          staged=opt.action=="stage", production_activation=False),
                      sort_keys=True))
 
 

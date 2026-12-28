@@ -21,3 +21,15 @@ python3 -I -B bin/hb-v223-productive verify --commit "$COMMIT" --input "$INPUT" 
 ```
 
 Activation remains a separate operation. Before productive rollout, validate an approved live TEP directory and peer admission, connected HVM progress, service coexistence, rollback and a full restore on a clone of the target middleware. Bind the release to the approved live discovery runtime once available. The current component lock carries no host activation permission. No credentials, payment settings or developer-host evidence belong in the distribution.
+
+## Host staging after signature and independent review
+
+Use a previously trusted copy of the verifier. On the release host run the full rebuild verification described above first. Obtain the approved source commit and SHA-256 of the verified release payload through a separate trusted channel. Do not accept a digest supplied by the same download as the sole approval. The target needs the eleven public assets and a dedicated empty staging parent with mode 0700 owned by the operator.
+
+```bash
+python3 -I -B bin/hb-v223-productive stage --commit "$COMMIT" \
+  --approved-payload-sha256 "$APPROVED_PAYLOAD_SHA256" \
+  --directory "$SIGNED" --stage-parent "$PRIVATE_STAGE"
+```
+
+Staging checks both detached signatures against the pinned authority, the payload linkage, scope, commit, lock, checksums and inventory. The target uses the exact verified software archive held in memory. Every component is installed as private non-executable data in a new commit-specific child. The procedure checks every file after writing and writes `staged.json` last. Discard any interrupted staging directory without a completion record after reviewing that exact path. An existing child is never overwritten. The CLI has no activation action. Existing runtimes, identities, Docker volumes, ledger state and system services are outside this operation.

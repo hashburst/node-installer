@@ -56,6 +56,52 @@ class ProductiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'rebuild mismatch'):
             release._compare(self.a,self.b,False)
 
+    def test_signed_host_stage_only_with_approved_payload(self):
+        commit = "a"*40
+        k = Ed25519PrivateKey.generate()
+        (self.a/release.PUBLIC).write_bytes(k.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+        for payload,sig in release.SIGNATURES:
+            (self.a/sig).write_bytes(k.sign((self.a/payload).read_bytes()))
+        pin = release.sha((self.a/"release-payload.json").read_bytes())
+        auth = release.previous.authority
+        with patch.object(auth, "PIN", auth.fingerprint(k.public_key())):
+            with self.assertRaisesRegex(ValueError, "unreviewed"):
+                release.stage(self.a, commit, "0"*64, self.directory)
+            with self.assertRaisesRegex(ValueError, "signature binding"):
+                release.stage(self.a, "b"*40, pin, self.directory)
+            with self.assertRaisesRegex(ValueError, "component lock"):
+                release.stage(self.a, commit, pin, self.directory)
+            # Even a trusted signing key must not substitute a different bundle.
+            (self.a/"bootstrap-payload.sig").write_bytes((self.a/"release-payload.sig").read_bytes())
+            from cryptography.exceptions import InvalidSignature
+            with self.assertRaises(InvalidSignature):
+                release.stage(self.a, commit, pin, self.directory)
+        self.assertEqual(set(self.directory.iterdir()), {self.a, self.b})
+
+    def test_staged_bytes_and_collision(self):
+        import stat
+        inv = json.loads((self.a/"manifest.json").read_bytes())["component_files"]
+        data = (self.a/release.COMPONENTS).read_bytes()
+        args = (data, inv, self.directory, "a"*40, "0"*64)
+        dest = release._stage(*args)
+        component = dest/"app/cache/unit"
+        self.assertEqual(component.read_bytes(), b"unit")
+        self.assertEqual(stat.S_IMODE(component.stat().st_mode), 0o400)
+        self.assertIs(json.loads((dest/"staged.json").read_bytes())["production_activation"], False)
+        with self.assertRaises(FileExistsError):
+            release._stage(*args)
+        self.assertEqual(component.read_bytes(), b"unit")
+
+    def test_cleanup_and_path_policy(self):
+        data = (self.a/release.COMPONENTS).read_bytes()
+        with self.assertRaises(ValueError):
+            release._stage(data, {}, self.directory, "a"*40, "0"*64)
+        self.assertEqual(set(self.directory.iterdir()), {self.a, self.b})
+        self.directory.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "private staging"):
+            release._stage(data, {}, self.directory, "a"*40, "0"*64)
+
     def test_unpinned_input_rejected(self):
         root=release.ROOT
         with self.assertRaisesRegex(ValueError,'wrong upstream'):
