@@ -33,3 +33,14 @@ python3 -I -B bin/hb-v223-productive stage --commit "$COMMIT" \
 ```
 
 Staging checks both detached signatures against the pinned authority, the payload linkage, scope, commit, lock, checksums and inventory. The target uses the exact verified software archive held in memory. Every component is installed as private non-executable data in a new commit-specific child. The procedure checks every file after writing and writes `staged.json` last. Discard any interrupted staging directory without a completion record after reviewing that exact path. An existing child is never overwritten. The CLI has no activation action. Existing runtimes, identities, Docker volumes, ledger state and system services are outside this operation.
+
+## Independent host checks before staging
+
+The two optional Linux checks use transient systemd services with a dynamic user, private network, private temporary directory and a time limit. Run from a reviewed, administrator-owned checkout on a host with systemd. Supply absolute paths free of symbolic links. These actions require local administrative access to create the transient services. A passing result says nothing about ledger enrollment, federation membership or permission to activate a service.
+
+```bash
+/usr/bin/python3 -I -B bin/hb-v223-productive probe-tep --input "$TEP_CHECKOUT"
+/usr/bin/python3 -I -B bin/hb-v223-productive probe-native --input "$LIBHWLOC_FILE" --directory "$HM1_PUBLIC_CACHE"
+```
+
+The first check builds a hash-pinned test archive from a separate hashburst/tep checkout at `e6dfbc5be1360d61cb42ad800989928b1afe315e`. Fifteen synthetic tests exercise enrollment changes, proof of presence, revocation and relay failures using loopback and local sockets. No live peer list is read or published. The second check verifies the signed HM1 Linux release cache and the specific libhwloc15 2.7.0-2ubuntu1 library for Ubuntu Jammy amd64. It checks private library resolution before executing only `--version`. It never starts mining. The temporary input directories live under /run and /opt respectively. Existing services and the distribution lock remain unchanged.

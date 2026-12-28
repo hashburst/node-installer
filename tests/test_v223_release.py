@@ -110,5 +110,48 @@ class ProductiveTests(unittest.TestCase):
             release._components(self.a/'manifest.json',b'bad')
 
 
+
+class HostProbeTests(unittest.TestCase):
+    def test_bad_image_cannot_start(self):
+        from lib import v223_host_probe as probe
+        with patch.object(probe, '_isolated') as launch:
+            for name, error in (('tep','TEP_TEST_PIN'),('hm1','HM1_IMAGE'),('start','UNKNOWN_PROBE')):
+                with self.assertRaisesRegex(ValueError, error):
+                    probe.probe(name, b'changed')
+            with patch.object(probe, 'HM1_SHA', probe.digest(b'test')):
+                with self.assertRaisesRegex(ValueError, 'UNREVIEWED_HWLOC'):
+                    probe.probe('hm1', b'test', b'other')
+            launch.assert_not_called()
+
+    def test_indirect_input_refused(self):
+        from lib import v223_host_probe as probe
+        with tempfile.TemporaryDirectory() as path:
+            d = Path(path).resolve()
+            (d/'regular').write_bytes(b'test')
+            (d/'link').symlink_to(d/'regular')
+            self.assertEqual(probe.read_regular(d/'regular', 4), b'test')
+            with self.assertRaisesRegex(ValueError,'INDIRECT_INPUT'):
+                probe.read_regular(d/'link', 4)
+            with self.assertRaisesRegex(ValueError,'INPUT_SIZE'):
+                probe.read_regular(d/'regular', 3)
+
+    def test_ephemeral_service(self):
+        from lib import v223_host_probe as probe
+        with patch.object(probe.subprocess, 'run') as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = b'OK'
+            self.assertEqual(probe._isolated(['/bin/true']), b'OK')
+            args = run.call_args.args[0]
+            for field in ('--collect','--wait','--property=PrivateNetwork=yes',
+                          '--property=DynamicUser=yes','--property=RuntimeMaxSec=55s',
+                          '--property=NoNewPrivileges=yes','--property=ProtectSystem=strict'):
+                self.assertIn(field, args)
+            self.assertEqual(args[-1], '/bin/true')
+            run.return_value.returncode = 1
+            run.return_value.stderr = b'sensitive detail'
+            with self.assertRaisesRegex(ValueError, '^PRIVATE_UNIT_FAILED_1$'):
+                probe._isolated(['/bin/false'])
+
+
 if __name__ == '__main__':
     unittest.main()

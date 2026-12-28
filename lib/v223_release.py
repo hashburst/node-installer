@@ -31,7 +31,7 @@ SCOPE = dict(distribution_scope="PRODUCTIVE", automatic_production_apply=False,
              production_activation_authorized=False, fullnode_host_lifecycle_acceptance="HOLD",
              hvm_connected_mainnet="NOT_TESTED", tep_live_federation="NOT_TESTED",
              hm1_ai1_production="NOT_AUTHORIZED", discovery_required="tep_ledger_live")
-PATHS = {"lib/v223_release.py", "bin/hb-v223-productive", "tests/test_v223_release.py",
+PATHS = {"lib/v223_host_probe.py", "lib/v223_release.py", "bin/hb-v223-productive", "tests/test_v223_release.py",
          "docs/operations/INSTALLER-v2.2.3-PRODUCTIVE.md"}
 UNSIGNED = (ARCHIVE, COMPONENTS, "manifest.json", "provenance.json", "sbom.spdx.json")
 SIGNATURES = (("release-payload.json", "release-payload.sig"),
@@ -246,13 +246,26 @@ def stage(directory, commit, approved_payload, parent):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("profile","build","check-unsigned","verify","stage"))
+    parser.add_argument("action", choices=("profile","build","check-unsigned","verify","stage","probe-native","probe-tep"))
     parser.add_argument("--commit")
     parser.add_argument("--input",type=Path)
     parser.add_argument("--directory",type=Path)
     parser.add_argument("--approved-payload-sha256")
     parser.add_argument("--stage-parent", type=Path)
     opt = parser.parse_args()
+    if opt.action in ("probe-native", "probe-tep"):
+        from lib import v223_host_probe as host
+        if not opt.input:
+            parser.error("--input required")
+        if opt.action == "probe-tep":
+            result = host.probe("tep", host.build_tep_test(opt.input))
+        else:
+            if not opt.directory:
+                parser.error("--directory with signed HM1 assets required")
+            image = host.verified_hm1(opt.directory, ROOT / LOCK)
+            result = host.probe("hm1", image, host.read_regular(opt.input.absolute(), 4*1024**2))
+        print(json.dumps(result, sort_keys=True))
+        return
     if opt.action == "stage":
         if not (opt.commit and opt.approved_payload_sha256 and opt.directory and opt.stage_parent):
             parser.error("--commit, --approved-payload-sha256, --directory and --stage-parent required")
