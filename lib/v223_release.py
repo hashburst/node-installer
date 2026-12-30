@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from lib import v222_release as previous
+from lib import v223_runtime as runtime
 from lib.v221_legacy_contract import unique_object
 from lib.v221_release_builder import canonical, entries, git, sha
 from lib.v221_technical_release import require
@@ -31,7 +32,8 @@ SCOPE = dict(distribution_scope="PRODUCTIVE", automatic_production_apply=False,
              production_activation_authorized=False, fullnode_host_lifecycle_acceptance="HOLD",
              hvm_connected_mainnet="NOT_TESTED", tep_live_federation="NOT_TESTED",
              hm1_ai1_production="NOT_AUTHORIZED", discovery_required="tep_ledger_live")
-PATHS = {"lib/v223_host_probe.py", "lib/v223_release.py", "bin/hb-v223-productive", "tests/test_v223_release.py",
+PATHS = {runtime.LOCK, "lib/v223_runtime.py", "tests/test_v223_runtime.py",
+         "lib/v223_host_probe.py", "lib/v223_release.py", "bin/hb-v223-productive", "tests/test_v223_release.py",
          "docs/operations/INSTALLER-v2.2.3-PRODUCTIVE.md"}
 UNSIGNED = (ARCHIVE, COMPONENTS, "manifest.json", "provenance.json", "sbom.spdx.json")
 SIGNATURES = (("release-payload.json", "release-payload.sig"),
@@ -82,7 +84,7 @@ def _candidate(directory, commit, tree, epoch, rows, components):
     metadata = dict(version=VERSION, source_commit=commit, source_tree=tree, archive=ARCHIVE,
                     archive_sha256=previous.inputs.sha(out / ARCHIVE), components=COMPONENTS,
                     components_sha256=previous.inputs.sha(out / COMPONENTS),
-                    component_lock_sha256=LOCK_SHA, **SCOPE)
+                    component_lock_sha256=LOCK_SHA, runtime_lock_sha256=runtime.LOCK_SHA, **SCOPE)
     manifest = dict(schema="hashburst-v223-manifest-v1", files=files,
                     component_files=public, **metadata)
     provenance = dict(schema="hashburst-v223-provenance-v1", builder="lib/v223_release.py",
@@ -105,10 +107,10 @@ def _candidate(directory, commit, tree, epoch, rows, components):
     return manifest
 
 
-def build(root, directory, commit, upstream):
+def build(root, directory, commit, upstream, observer):
     rows = source(root,commit)
     data = {n:b for n,_,b in rows}
-    components = _components(upstream,data[LOCK])
+    components = runtime.overlay(_components(upstream, data[LOCK]), data[runtime.LOCK], observer)
     tree = git(root,"rev-parse",commit+"^{tree}").decode().strip()
     epoch = int(git(root,"show","-s","--format=%ct",commit))
     return _candidate(directory,commit,tree,epoch,rows,components)
@@ -131,10 +133,10 @@ def _compare(actual, expected, signed):
             key.verify(previous.authority.content(actual,sig,64),(expected/payload).read_bytes())
 
 
-def check(root, directory, commit, upstream, signed):
+def check(root, directory, commit, upstream, signed, observer):
     with tempfile.TemporaryDirectory() as tmp:
         expected = Path(tmp)/"expected"
-        manifest = build(root,expected,commit,upstream)
+        manifest = build(root,expected,commit,upstream,observer)
         _compare(Path(directory),expected,signed)
         return manifest
 
@@ -174,7 +176,7 @@ def _trusted_stage(directory, commit, approved_payload):
     require(re.fullmatch("[a-f0-9]{40}", tree), "invalid source tree")
     meta = dict(version=VERSION, source_commit=commit, source_tree=tree, archive=ARCHIVE,
                 archive_sha256=hashes[ARCHIVE], components=COMPONENTS, components_sha256=hashes[COMPONENTS],
-                component_lock_sha256=LOCK_SHA, **SCOPE)
+                component_lock_sha256=LOCK_SHA, runtime_lock_sha256=runtime.LOCK_SHA, **SCOPE)
     require(payloads[0] == canonical(dict(schema="hashburst-v223-release-v1", assets=hashes, **meta))
             and payloads[1] == canonical(dict(schema="hashburst-v223-components-v1",
                                              release_payload_sha256=approved_payload, **meta)),
@@ -184,18 +186,19 @@ def _trusted_stage(directory, commit, approved_payload):
     lock = (ROOT / LOCK).read_bytes()
     require(sha(lock) == LOCK_SHA, "local lock mismatch")
     spec = json.loads(lock, object_pairs_hook=unique_object)
-    allowed = {k for k in previous.inputs.allowed() if k.startswith("app/cache/")} | {
-        "app/one/hashburst-mainnet", "app/protocol.freeze.json"}
-    pins = {"app/cache/"+v["asset"]:v["sha256"] for v in [*spec["assets"], spec["tep_observer"]]}
-    pins.update({"app/one/hashburst-mainnet":previous.inputs.HVM_RUNTIME_SHA,
-                 "app/protocol.freeze.json":previous.inputs.PROTOCOL_SHA})
+    overlay = (ROOT / runtime.LOCK).read_bytes()
     inventory = doc["component_files"]
-    require(set(inventory) == allowed and all(inventory[k]["sha256"] == digest
-            for k, digest in pins.items()), "component lock violation")
+    require(inventory == runtime.expected(overlay), "component lock violation")
+    # Keep upstream pins for every inherited component. Replace just the observer.
+    for obj in spec["assets"]:
+        require(inventory["app/cache/" + obj["asset"]]["sha256"] == obj["sha256"],
+                "inherited component changed")
+    require(doc["files"].get(runtime.LOCK) == dict(mode="100644", sha256=runtime.LOCK_SHA),
+            "installer lock missing")
     return content, inventory
 
 
-def _stage(content, inventory, parent, commit, digest):
+def _stage(content, inventory, parent, commit, digest, providers=None):
     """Stage data with exclusive creates. The completion record is written last."""
     parent = Path(parent)
     info = parent.lstat()
@@ -227,7 +230,13 @@ def _stage(content, inventory, parent, commit, digest):
                 require(previous.inputs.sha(output) == inventory[m.name]["sha256"], "stage readback")
                 seen.add(m.name)
         require(seen and seen == set(inventory), "incomplete software staging")
+        profile = None
+        if providers is not None:
+            platform, extra, cache = providers
+            profile = runtime.providers((target / runtime.CACHE_LOCK).read_bytes(), platform,
+                                        extra, cache, target / "providers")
         record = canonical(dict(source_commit=commit, release_payload_sha256=digest, **SCOPE,
+                                provider_profile=profile,
                                 components=inventory, production_activation=False))
         receipt = target / "staged.json"
         with receipt.open("xb") as f:
@@ -239,20 +248,35 @@ def _stage(content, inventory, parent, commit, digest):
         raise
 
 
-def stage(directory, commit, approved_payload, parent):
+def stage(directory, commit, approved_payload, parent, providers=None):
     content, inventory = _trusted_stage(directory, commit, approved_payload)
-    return _stage(content, inventory, parent, commit, approved_payload)
+    return _stage(content, inventory, parent, commit, approved_payload, providers)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("profile","build","check-unsigned","verify","stage","probe-native","probe-tep"))
+    parser.add_argument("action", choices=("profile","build","check-unsigned","verify","stage","bootstrap","check-providers","probe-native","probe-tep"))
     parser.add_argument("--commit")
     parser.add_argument("--input",type=Path)
     parser.add_argument("--directory",type=Path)
     parser.add_argument("--approved-payload-sha256")
     parser.add_argument("--stage-parent", type=Path)
+    parser.add_argument("--observer-zip", type=Path)
+    parser.add_argument("--platform", choices=runtime.PLATFORMS)
+    parser.add_argument("--provider-cache", type=Path)
+    parser.add_argument("--extra", action="store_true")
     opt = parser.parse_args()
+    provider_args = None
+    if opt.action in ("bootstrap", "check-providers"):
+        if not (opt.platform and opt.provider_cache):
+            parser.error("--platform and --provider-cache required")
+        provider_args = (opt.platform, opt.extra, opt.provider_cache)
+        if opt.action == "check-providers":
+            result = runtime.providers((ROOT / runtime.LOCK).read_bytes(), *provider_args)
+            print(json.dumps(result, sort_keys=True))
+            return
+    elif opt.platform or opt.provider_cache or opt.extra:
+        parser.error("provider selection requires bootstrap or check-providers")
     if opt.action in ("probe-native", "probe-tep"):
         from lib import v223_host_probe as host
         if not opt.input:
@@ -266,20 +290,22 @@ def main():
             result = host.probe("hm1", image, host.read_regular(opt.input.absolute(), 4*1024**2))
         print(json.dumps(result, sort_keys=True))
         return
-    if opt.action == "stage":
+    if opt.action in ("stage", "bootstrap"):
         if not (opt.commit and opt.approved_payload_sha256 and opt.directory and opt.stage_parent):
             parser.error("--commit, --approved-payload-sha256, --directory and --stage-parent required")
-        stage(opt.directory, opt.commit, opt.approved_payload_sha256, opt.stage_parent)
+        stage(opt.directory, opt.commit, opt.approved_payload_sha256, opt.stage_parent, provider_args)
     elif opt.action != "profile":
         if not (opt.commit and opt.input and opt.directory):
             parser.error("--commit, --input and --directory required")
+        if not opt.observer_zip:
+            parser.error("--observer-zip required")
         if opt.action == "build":
-            build(ROOT,opt.directory,opt.commit,opt.input)
+            build(ROOT,opt.directory,opt.commit,opt.input,opt.observer_zip)
         else:
-            check(ROOT,opt.directory,opt.commit,opt.input,opt.action=="verify")
+            check(ROOT,opt.directory,opt.commit,opt.input,opt.action=="verify",opt.observer_zip)
     print(json.dumps(dict(**SCOPE,version=VERSION,operation=opt.action,
-                          signatures_verified=opt.action in ("verify", "stage"),
-                          staged=opt.action=="stage", production_activation=False),
+                          signatures_verified=opt.action in ("verify", "stage", "bootstrap"),
+                          staged=opt.action in ("stage", "bootstrap"), production_activation=False),
                      sort_keys=True))
 
 
