@@ -32,7 +32,7 @@ SCOPE = dict(distribution_scope="PRODUCTIVE", automatic_production_apply=False,
              production_activation_authorized=False, fullnode_host_lifecycle_acceptance="HOLD",
              hvm_connected_mainnet="NOT_TESTED", tep_live_federation="NOT_TESTED",
              hm1_ai1_production="NOT_AUTHORIZED", discovery_required="tep_ledger_live")
-PATHS = {runtime.LOCK, "lib/v223_runtime.py", "tests/test_v223_runtime.py",
+PATHS = {"tests/test_foundation_personal_dist.py", runtime.LOCK, "lib/v223_runtime.py", "tests/test_v223_runtime.py",
          "lib/v223_host_probe.py", "lib/v223_release.py", "bin/hb-v223-productive", "tests/test_v223_release.py",
          "docs/operations/INSTALLER-v2.2.3-PRODUCTIVE.md"}
 UNSIGNED = (ARCHIVE, COMPONENTS, "manifest.json", "provenance.json", "sbom.spdx.json")
@@ -107,10 +107,10 @@ def _candidate(directory, commit, tree, epoch, rows, components):
     return manifest
 
 
-def build(root, directory, commit, upstream, observer):
+def build(root, directory, commit, upstream, observer, personal_dist):
     rows = source(root,commit)
     data = {n:b for n,_,b in rows}
-    components = runtime.overlay(_components(upstream, data[LOCK]), data[runtime.LOCK], observer)
+    components = runtime.overlay(_components(upstream, data[LOCK]), data[runtime.LOCK], observer, personal_dist)
     tree = git(root,"rev-parse",commit+"^{tree}").decode().strip()
     epoch = int(git(root,"show","-s","--format=%ct",commit))
     return _candidate(directory,commit,tree,epoch,rows,components)
@@ -133,10 +133,10 @@ def _compare(actual, expected, signed):
             key.verify(previous.authority.content(actual,sig,64),(expected/payload).read_bytes())
 
 
-def check(root, directory, commit, upstream, signed, observer):
+def check(root, directory, commit, upstream, signed, observer, personal_dist):
     with tempfile.TemporaryDirectory() as tmp:
         expected = Path(tmp)/"expected"
-        manifest = build(root,expected,commit,upstream,observer)
+        manifest = build(root,expected,commit,upstream,observer,personal_dist)
         _compare(Path(directory),expected,signed)
         return manifest
 
@@ -255,17 +255,23 @@ def stage(directory, commit, approved_payload, parent, providers=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("profile","build","check-unsigned","verify","stage","bootstrap","check-providers","probe-native","probe-tep"))
+    parser.add_argument("action", choices=("profile","personal-preview","build","check-unsigned","verify","stage","bootstrap","check-providers","probe-native","probe-tep"))
     parser.add_argument("--commit")
     parser.add_argument("--input",type=Path)
     parser.add_argument("--directory",type=Path)
     parser.add_argument("--approved-payload-sha256")
     parser.add_argument("--stage-parent", type=Path)
     parser.add_argument("--observer-zip", type=Path)
+    parser.add_argument("--personal-dist", type=Path)
     parser.add_argument("--platform", choices=runtime.PLATFORMS)
     parser.add_argument("--provider-cache", type=Path)
     parser.add_argument("--extra", action="store_true")
     opt = parser.parse_args()
+    if opt.action in ("build", "check-unsigned", "verify", "personal-preview"):
+        if not opt.personal_dist:
+            parser.error("--personal-dist required")
+    elif opt.personal_dist:
+        parser.error("--personal-dist requires a build, verification or preview")
     provider_args = None
     if opt.action in ("bootstrap", "check-providers"):
         if not (opt.platform and opt.provider_cache):
@@ -277,6 +283,14 @@ def main():
             return
     elif opt.platform or opt.provider_cache or opt.extra:
         parser.error("provider selection requires bootstrap or check-providers")
+    if opt.action == "personal-preview":
+        with runtime.personal_server((ROOT / runtime.LOCK).read_bytes(), opt.personal_dist, 48723) as server:
+            print("LOCAL_PREVIEW=http://127.0.0.1:48723/web3/ ACTIVATION=NO", flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
+        return
     if opt.action in ("probe-native", "probe-tep"):
         from lib import v223_host_probe as host
         if not opt.input:
@@ -300,9 +314,9 @@ def main():
         if not opt.observer_zip:
             parser.error("--observer-zip required")
         if opt.action == "build":
-            build(ROOT,opt.directory,opt.commit,opt.input,opt.observer_zip)
+            build(ROOT,opt.directory,opt.commit,opt.input,opt.observer_zip,opt.personal_dist)
         else:
-            check(ROOT,opt.directory,opt.commit,opt.input,opt.action=="verify",opt.observer_zip)
+            check(ROOT,opt.directory,opt.commit,opt.input,opt.action=="verify",opt.observer_zip,opt.personal_dist)
     print(json.dumps(dict(**SCOPE,version=VERSION,operation=opt.action,
                           signatures_verified=opt.action in ("verify", "stage", "bootstrap"),
                           staged=opt.action in ("stage", "bootstrap"), production_activation=False),

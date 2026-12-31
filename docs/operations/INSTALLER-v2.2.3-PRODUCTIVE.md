@@ -6,21 +6,72 @@ Use the new explicit entry point. The legacy shell installer is preserved. These
 
 Run from a clean full-history checkout of the reviewed candidate with Python 3.10+ and cryptography. Verify the commit through the release review. INPUT is the exact official HashBurst-v2.2.2-public-bootstrap.tar.gz. OBSERVER_ZIP is the verified observer CI artifact specified below. OUT must be new and outside the checkout.
 
+### Local stakeholder migration / Migrazione locale
+
+Build the WebApp separately in a clean checkout of
+[WebApp Core](https://github.com/hashburst/HashBurst-Blockchain-WebApp-Core/commit/a3defef431bac318daba368293739b6b3881f6c5)
+with Node.js 24 and the committed npm lock. Keep PERSONAL_DIST set in the
+installer shell. The runtime lock covers each file, size and digest. The
+existing signed WebApp v2.0.0 remains intact.
+
+Preparare il componente WebApp in una copia pulita del commit indicato,
+con Node.js 24 e il file di blocco npm del repository. Eseguire i comandi
+dalla directory dell'Installer impostando WEBAPP sulla copia separata.
+
+~~~bash
+test "$(git -C "$WEBAPP" rev-parse HEAD)" = a3defef431bac318daba368293739b6b3881f6c5 &&
+  (cd "$WEBAPP" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) &&
+  export PERSONAL_DIST="$(cd "$WEBAPP/dist" && pwd -P)"
+~~~
+
+For an offline preview use the following command, also supported with
+the absolute path to app/personal-web3 from a verified staged generation.
+Open the displayed loopback URL and stop with Ctrl+C. Keep the same
+trusted browser profile and origin. Use a separate profile per holder.
+
+Per l'anteprima locale usare il comando seguente. Si può anche indicare
+il percorso assoluto di app/personal-web3 nella copia verificata. Aprire
+l'indirizzo locale stampato dal comando. Usare un profilo del browser
+separato per ciascun titolare e mantenere la stessa origine. Uscire con Ctrl+C.
+
+~~~bash
+python3 -I -B bin/hb-v223-productive personal-preview --personal-dist "$PERSONAL_DIST"
+~~~
+
+The technician confirms the holder through the existing direct contact.
+Send one encrypted .hbtransfer per holder and its code through a separate
+channel. The holder creates or restores the personal keystore, backs it up
+locally, reviews public wallet references and saves a private migration
+request. Never load a registry, legacy secrets or wallet private keys.
+Only approved issuer responses can complete the local proof preview.
+Live issuance, revocation and payout changes are outside this command.
+
+Il tecnico identifica il titolare tramite il contatto diretto esistente.
+Consegnare un solo .hbtransfer cifrato per persona e il codice su un
+canale separato. Il titolare crea o recupera il keystore, ne salva la
+copia locale, controlla i riferimenti pubblici dei wallet e conserva
+la richiesta privata. Non importare registri, vecchie credenziali o
+chiavi private dei wallet. Le prove richiedono risposte degli emittenti
+autorizzati. Emissione e revoca delle credenziali operative e modifiche
+ai pagamenti restano fuori dall'anteprima.
+
+### Reproducible build / Build riproducibile
+
 ```bash
 python3 -I -B bin/hb-v223-productive profile
-python3 -I -B bin/hb-v223-productive build --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --directory "$OUT"
-python3 -I -B bin/hb-v223-productive check-unsigned --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --directory "$OUT"
+python3 -I -B bin/hb-v223-productive build --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --personal-dist "$PERSONAL_DIST" --directory "$OUT"
+python3 -I -B bin/hb-v223-productive check-unsigned --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --personal-dist "$PERSONAL_DIST" --directory "$OUT"
 ```
 
-The components archive contains only pinned software cache files, the HVM executable and frozen protocol. The upstream input is verified before filtering. Host identities, enrollment data, checkpoint state, the historical G7 evidence and database files are excluded from the deployable component set. Tests inside the source archive remain fixtures. The build replaces the historical checkpoint-only observer after validating the upstream input. It checks every retained component against a second lock.
+The components archive contains pinned software cache files, the HVM executable, frozen protocol and a separate local Web3 migration preview. The upstream input is verified before filtering. Host identities, enrollment data, checkpoint state, the historical G7 evidence and database files are excluded from the deployable component set. Tests inside the source archive remain fixtures. The build replaces the historical checkpoint-only observer after validating the upstream input. It checks every retained component against a second lock.
 
 An unsigned reproducible candidate cannot pass `verify`. Two new detached Ed25519 signatures by the approved release authority and its trusted public key are required. The verifier regenerates all candidate bytes from the commit and input, checks the exact file set, public-key fingerprint and both signatures. This builder has no access to the release private key.
 
 ```bash
-python3 -I -B bin/hb-v223-productive verify --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --directory "$SIGNED"
+python3 -I -B bin/hb-v223-productive verify --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --personal-dist "$PERSONAL_DIST" --directory "$SIGNED"
 ```
 
-Activation remains a separate operation. Before productive rollout, validate an approved live TEP directory and peer admission, connected HVM progress, service coexistence, rollback and a full restore on a clone of the target middleware. The observer CI artifact supplies code. An independently approved network, checkpoint, bindings and peer presence proofs must come from the live deployment. The current component lock carries no host activation permission. No credentials, payment settings or developer-host evidence belong in the distribution.
+Activation remains a separate operation. Before productive rollout, validate an approved live TEP directory and peer admission, connected HVM progress, service coexistence, rollback and an encrypted, read-back verified export of the retained stakeholder records and their wallet references. The observer CI artifact supplies code. An independently approved network, checkpoint, bindings and peer presence proofs must come from the live deployment. The current component lock carries no host activation permission. No credentials, payment settings or developer-host evidence belong in the distribution.
 
 ## Host staging after signature and independent review
 
@@ -74,7 +125,7 @@ validates both signatures, copies the selected archives inside the private
 generation, checks the copies and writes the receipt last. An error removes
 only the newly created generation. The operation never follows an existing
 selection, extracts miner executables, starts a service or writes credentials.
-A signed activation policy, worker binding, clone restoration and site-specific
+A signed activation policy, worker binding, retained data verification and site-specific
 health checks are separate from this offline bootstrap.
 
 ## Guida operativa

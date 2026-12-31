@@ -12,7 +12,7 @@ from lib.v221_release_builder import sha
 from lib.v221_technical_release import require
 
 LOCK = "distribution/v223-runtime-lock.json"
-LOCK_SHA = "ee4454befe117db9a7abea6a76b7ac9ab86dd4e9a06b5f92939a896ba68828ed"
+LOCK_SHA = "b537aad23c0c96366d301ef1fb51aac824d22e361af37bbdbd0fe06747b88f6f"
 CACHE_LOCK = "app/cache/v223-runtime-lock.json"
 PLATFORMS = ("jammy-x64", "noble-x64")
 
@@ -33,7 +33,42 @@ def expected(data):
     return {**policy(data)["components"], CACHE_LOCK: dict(mode="100644", sha256=LOCK_SHA)}
 
 
-def overlay(rows, data, archive):
+PERSONAL = "app/personal-web3/"
+
+
+def personal_files(data, folder):
+    """Read the three pinned public build products, never enrollment data."""
+    spec = policy(data)
+    meta = spec["personal_webapp"]
+    require(folder is not None, "personal dist required")
+    root = Path(folder).absolute()
+    require(root == root.resolve() and root.is_dir(), "personal dist path")
+    assets = root / "assets"
+    require(assets.is_dir() and not assets.is_symlink()
+            and set(root.iterdir()) == {root / "index.html", assets}
+            and {"index.html", *("assets/" + p.name for p in assets.iterdir())}
+            == set(meta["files"]), "personal dist inventory")
+    rows = []
+    for name, size in sorted(meta["files"].items()):
+        path = root / name
+        require(path.resolve() == path and path.is_file(), "personal asset path")
+        target = PERSONAL + name
+        pin = spec["components"][target]
+        buf = io.BytesIO()
+        _copy_verified(path, dict(bytes=size, sha256=pin["sha256"]), buf)
+        rows.append((target, pin["mode"], buf.getvalue()))
+    return rows
+
+
+def personal_server(data, folder, port=0):
+    from types import MappingProxyType
+    from lib.v221_webapp_runtime import BASE, preview
+    public = {BASE + n.removeprefix(PERSONAL): b for n, _, b in personal_files(data, folder)}
+    public[BASE] = public[BASE + "index.html"]
+    return preview(MappingProxyType(public), port)
+
+
+def overlay(rows, data, archive, personal_dist=None):
     spec = policy(data)["observer"]
     name = spec["name"]
     target = "app/cache/" + name
@@ -48,6 +83,7 @@ def overlay(rows, data, archive):
         observer = z.read(name)
     require(sha(observer) == spec["sha256"], "wrong observer bundle")
     result = [(n, m, observer if n == target else b) for n, m, b in rows]
+    result.extend(personal_files(data, personal_dist))
     result.append((CACHE_LOCK, "100644", data))
     actual = {n: dict(mode=m, sha256=sha(b)) for n, m, b in result}
     require(len(actual) == len(result) and actual == expected(data), "v223 component inventory")

@@ -77,6 +77,18 @@
       "mode": "100755",
       "sha256": "180c95e92d150cec96e08fc03a938e3c3bd6f903a7e08666df1ffcc6c3a6f296"
     },
+    "app/personal-web3/assets/index-D-j516qL.js": {
+      "mode": "100644",
+      "sha256": "3f9555741eeedf1a1b03c79e7a60c76f840eebef55dd7ad5cdf46d78543dbc9a"
+    },
+    "app/personal-web3/assets/index-yTw5huXx.css": {
+      "mode": "100644",
+      "sha256": "618b48844c6aba09d18ad25b89bce0e51940d8b2214323cb20a9c1bc66e4a8d4"
+    },
+    "app/personal-web3/index.html": {
+      "mode": "100644",
+      "sha256": "a6dbd21b7c927572261738bc66668197b47390c9553af98775e0f4f0cd644407"
+    },
     "app/protocol.freeze.json": {
       "mode": "100644",
       "sha256": "d7a94a6bdeaabc9409b03599de1bf0da69876df611a556278f3fbc58ffe521dd"
@@ -91,6 +103,21 @@
     "sha256": "a42dff5c3c7c91bb0a4c68006c31546fde90e5ba7797d40f80586ff69267c1b0",
     "status": "ci-candidate",
     "zip_sha256": "abf04dee8a8a1c0b7a133d663e876d8183b6a31a6010416498acad3909bedd89"
+  },
+  "personal_webapp": {
+    "commit": "a3defef431bac318daba368293739b6b3881f6c5",
+    "credential_activation": false,
+    "files": {
+      "assets/index-D-j516qL.js": 260844,
+      "assets/index-yTw5huXx.css": 16340,
+      "index.html": 632
+    },
+    "merged_as": "ab394f13a6cc32a9bbe204a8966d724a03ff864a",
+    "mode": "LOCAL_PREVIEW",
+    "package_lock_sha256": "810c63816c24f9aadae7e31dd11e629a785548fa27016c46a1a8ccf60cf9f4ae",
+    "payout_changes": false,
+    "repository": "hashburst/HashBurst-Blockchain-WebApp-Core",
+    "transfer": "hashburst-personal-transfer-handoff-v1"
   },
   "rainbowminer": {
     "assets": [
