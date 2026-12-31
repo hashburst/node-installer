@@ -1,120 +1,80 @@
-# HashBurst Node Installer v2.2.2
+# HashBurst Node Installer v2.2.3
 
-[**Download the signed release**](https://github.com/hashburst/node-installer/releases/tag/v2.2.2) · [English](docs/operations/INSTALLER-v2.2.2-EN.md) · [Italiano](docs/operations/INSTALLER-v2.2.2-IT.md)
+**Production release** · [Release and downloads](https://github.com/hashburst/node-installer/releases/tag/v2.2.3) · [Operations guide / Guida operativa](docs/operations/INSTALLER-v2.2.3-PRODUCTIVE.md) · [Terminology](docs/ENGINEERING-NOMENCLATURE.md)
 
-Version 2.2.2 provides a private bootstrap for isolated Linux hosts. It improves
-HB Files health checks, checks for native `libhwloc.so.15` before staging and
-tests recovery after a failed first start. The seven-role test covers restart,
-identity continuity and rollback. HM1 and AI1 remain on standby.
+Version 2.2.3 enables production activation on a provisioned Linux host.
+Its manifest, provenance and both signed payloads set `distribution_scope=PRODUCTIVE`,
+`productive=true`, `production_activation=true` and `production_activation_authorized=true`.
+The operator starts the services explicitly with `bin/hb-v223-productive activate`.
 
-The test does not certify connected HVM mainnet or live TEP federation.
-Production activation, automatic rollout and mining require separate authorization.
+| Profile | What starts | Site requirements |
+|---|---|---|
+| `observer` | HVM mainnet observer and local Web3 interface | Admitted observer identity, ledger, bootnodes and reviewed site configuration |
+| `full-node` | The same two services, with additional checks before and after startup | Observer prerequisites, a live HB-TEP ledger reader with peer admission, HB Files, private IPFS and storage aggregation |
 
-## Download and verify v2.2.2
+The installer includes the TEP observer software, the local stakeholder transfer
+interface and a versioned RainbowMiner provider catalog. Supply third-party miner
+archives separately. Activation leaves mining, AI automation, credential rotation
+and payouts under separate operator control. Neither profile grants validator rights.
 
-Download **all 11 release assets** into a new directory. The two archives are
+## Download and verify v2.2.3
 
-- [HashBurst-Node-Installer-v2.2.2.tar.gz](https://github.com/hashburst/node-installer/releases/download/v2.2.2/HashBurst-Node-Installer-v2.2.2.tar.gz)
-- [HashBurst-v2.2.2-public-bootstrap.tar.gz](https://github.com/hashburst/node-installer/releases/download/v2.2.2/HashBurst-v2.2.2-public-bootstrap.tar.gz)
+Download **all 11 release assets** into a new directory. Keep both archives
+with the manifest, provenance, SBOM, checksums, authority public key, two
+payloads and their detached Ed25519 signatures. Exclude the two source archives
+that GitHub generates automatically.
 
-Keep both archives with the two signed payloads, their signatures, the public
-key, checksums, manifest, provenance and SBOM. GitHub's generated source archives
-are separate from these assets.
+- [HashBurst-Node-Installer-v2.2.3.tar.gz](https://github.com/hashburst/node-installer/releases/download/v2.2.3/HashBurst-Node-Installer-v2.2.3.tar.gz)
+- [HashBurst-v2.2.3-components.tar.gz](https://github.com/hashburst/node-installer/releases/download/v2.2.3/HashBurst-v2.2.3-components.tar.gz)
 
-Use a clean checkout of [the release commit](https://github.com/hashburst/node-installer/commit/1ac3542ac5d8ab0c6715b6d6c3249afbe9c07d0e),
-Python 3.10+ and `cryptography`. Check the signing key's DER SHA-256 fingerprint
-against an independently trusted reference. Set `ASSETS` to the absolute path
-of the directory containing the 11 files. From the repository root, run
+Use a trusted, clean checkout of the [release commit](https://github.com/hashburst/node-installer/commit/0a5587346ea01c4a636a6d48a0e72d5735ac4de2)
+with Python 3.10+ and `cryptography`. Confirm the commit, authority fingerprint
+and SHA-256 of `release-payload.json` through an independent trusted channel.
+Set `SIGNED` to the absolute path of the 11 files and `APPROVED_PAYLOAD_SHA256`
+to the independently approved digest. From the repository root, run
 
-```bash
+~~~bash
 set -eu
-COMMIT=1ac3542ac5d8ab0c6715b6d6c3249afbe9c07d0e
-test "$(git rev-parse 'refs/tags/v2.2.2^{commit}')" = "$COMMIT"
+COMMIT=0a5587346ea01c4a636a6d48a0e72d5735ac4de2
+test "$(git rev-parse 'refs/tags/v2.2.3^{commit}')" = "$COMMIT"
 test "$(git rev-parse HEAD)" = "$COMMIT"
-python3 -B -m lib.v222_release verify --directory "${ASSETS:?Set ASSETS first}" --commit "$COMMIT"
-```
+test -z "$(git status --porcelain)"
+test "$APPROVED_PAYLOAD_SHA256" = e607dcdc4313841b129e7f44fbbb62cdf421aefd9d8ff5fe737808f71dc5b571
+PRIVATE_STAGE="$(mktemp -d)"
+python3 -I -B bin/hb-v223-productive stage --commit "$COMMIT" \
+  --approved-payload-sha256 "$APPROVED_PAYLOAD_SHA256" \
+  --directory "$SIGNED" --stage-parent "$PRIVATE_STAGE"
+~~~
 
-Continue only after `V222_DUAL_ED25519_VERIFICATION=PASS`. For the isolated
-Linux field test, start at section 3 of the [English guide](docs/operations/INSTALLER-v2.2.2-EN.md)
-or [guida italiana](docs/operations/INSTALLER-v2.2.2-IT.md). Preserve existing
-installations and state.
+Staging verifies both signatures and the inventory, then writes a private
+generation and a `staged.json` receipt. Services remain unchanged.
 
-## Installation model and lifecycle
+## Activate a provisioned host
 
-The installer separates release authority, node-specific configuration,
-identity, service activation and lifecycle management.
+Follow the [production guide](docs/operations/INSTALLER-v2.2.3-PRODUCTIVE.md#explicit-production-activation-on-a-new-host)
+to prepare the service account, dedicated observer state and key, `hvm.json`
+and `site.json`. Preserve any existing ingress. For `full-node`, confirm that
+the TEP reader returns fresh ledger-backed membership for this site. Set
+`SITE_SHA256` to the independently approved digest of the site configuration.
+From the trusted checkout on the target, run
 
-For authorized deployments, the lifecycle includes the following steps.
+~~~bash
+sudo /usr/bin/python3 -I -B bin/hb-v223-productive activate \
+  --directory "$SIGNED" --commit "$COMMIT" \
+  --approved-payload-sha256 "$APPROVED_PAYLOAD_SHA256" --site-sha256 "$SITE_SHA256"
+~~~
 
-1. acquisition of an authorized published release.
-2. cryptographic verification of release artifacts.
-3. installation into an immutable local release store.
-4. validated import of authorized node-specific runtime configuration.
-5. local enrollment and identity binding.
-6. system service generation using the authorized runtime configuration.
-7. health and readiness verification.
-8. verified upgrade and rollback between immutable releases.
-
-The installer does not synthesize network authority data such as node identity,
-bootnodes, checkpoints or validator identity.
-
-## Runtime configuration
-
-Production runtime configuration is node-specific.
-
-The installer validates the supplied configuration before atomically installing
-it. Runtime configuration remains separate from installer metadata and from
-release binaries.
-
-## Service readiness
-
-A running process is not by itself considered a ready node.
-
-The installer health flow evaluates authoritative runtime health and network
-readiness. Full-state recovery may take substantially longer than process
-startup, so production automation must use completion-based readiness rather
-than a short fixed startup delay.
-
-## Lifecycle
-
-Installed releases are retained as immutable release directories.
-
-Upgrade and rollback operate between previously verified releases. Rollback
-does not bypass release verification and does not alter network authority.
-
-## Security boundaries
-
-The Node Installer does not require export of founder private keys or validator
-private keys.
-
-Release verification, node identity, runtime configuration and service
-activation are maintained as separate operational trust boundaries.
+After a successful exit, check `/opt/hashburst-v223-$COMMIT/activated.json`
+for the expected profile, services and observed height. Use fresh health
+checks for ongoing operation. Preserve the ledger and inspect both dedicated
+units before retrying an interrupted activation.
 
 ## Historical releases
 
-Version 2.1.6 is the final release of the preceding Node Installer distribution
-line.
-
-Historical documentation and provenance for versions 2.1.2 through 2.1.6 are
-preserved under:
-
-[`archive/node-installer/`](archive/node-installer/README.md)
-
-The authoritative complete source trees remain preserved by their corresponding
-Git tags.
-
-The v2.2.0 [release notes](docs/RELEASE-v2.2.0.md),
-[installation guide](docs/INSTALL-v2.2.0.md) and
-[production acceptance record](docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md)
-describe that earlier release. For the previous private bootstrap, see
-[v2.2.1](https://github.com/hashburst/node-installer/releases/tag/v2.2.1).
-
-## Repository
-
-This repository contains the installer and operational tooling required to
-consume authorized HashBurst releases.
-
-Blockchain consensus and runtime development remain separate from installer
-release composition and lifecycle management.
-
-See the [engineering nomenclature](docs/ENGINEERING-NOMENCLATURE.md) for terminology.
+For the isolated v2.2.2 bootstrap, see the [signed release](https://github.com/hashburst/node-installer/releases/tag/v2.2.2)
+and guides in [English](docs/operations/INSTALLER-v2.2.2-EN.md) and [Italian](docs/operations/INSTALLER-v2.2.2-IT.md).
+The [v2.2.1 release](https://github.com/hashburst/node-installer/releases/tag/v2.2.1),
+v2.2.0 [release notes](docs/RELEASE-v2.2.0.md), [installation guide](docs/INSTALL-v2.2.0.md)
+and [acceptance record](docs/NODE-INSTALLER-PRODUCTION-ACCEPTANCE.md) remain available.
+The [archive](archive/node-installer/README.md) covers v2.1.2 through v2.1.6.
+Each release retains its own source tag, verification procedure and operating scope.
