@@ -1,5 +1,6 @@
 """Synthetic tests for the explicit production host transition and issuer."""
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -20,7 +21,8 @@ class Activation(unittest.TestCase):
         self.cfg = dict(schema=1, role="observer",node_id="observer",peer_id="one",
                         network="mainnet",protocol={"chain_id":4735489},p2p_port=31317,
                         rpc_listen="127.0.0.1:18019",checkpoint_height=8,
-                        data_dir=str(host.STATE), p2p_key_file=str(host.STATE/"p2p.key"),
+                        data_dir="/var/lib/hashburst-hvm-mainnet-ingress",
+                        p2p_key_file="/etc/hashburst-hvm-mainnet-ingress/p2p.key",
                         bootnodes=["one"])
         self.tep = dict(dns_source="tep_ledger_live",network_id="e"*64,checkpoint_id="3"*64,
                         registered=2,confirmed=2,observed_at=100,expires_at=130,
@@ -58,6 +60,49 @@ class Activation(unittest.TestCase):
         for now in (99,130,131):
             with self.assertRaises(ValueError):
                 host.check_tep(self.tep,self.site,now)
+
+    def test_signed_observer_layout(self):
+        from lib import v221_mainnet_observer_lifecycle as replay
+        self.assertEqual((host.STATE,host.KEY),(replay.STATE,replay.KEY))
+        units=host.unit_texts(self.root,self.cfg)
+        unit=units[host.UNITS[0]].decode()
+        self.assertIn("ReadWritePaths=/var/lib/hashburst-hvm-mainnet-ingress\n",unit)
+        self.assertNotIn("ReadWritePaths=/etc",unit)
+        for field,value in (("data_dir","/var/lib/hashburst-v223/hvm"),
+                            ("data_dir","/var/lib/hashburst-hvm-mainnet"),
+                            ("p2p_key_file","/var/lib/hashburst-v223/hvm/p2p.key"),
+                            ("p2p_key_file",str(host.STATE/"p2p.key")),
+                            ("p2p_key_file","/etc/hashburst-hvm-mainnet/p2p.key")):
+            with self.assertRaises(ValueError):
+                host.check_site(self.site,self.cfg|{field:value},self.cfg["protocol"],"d"*64)
+
+    def test_observer_key_separation(self):
+        state=self.root/"state"
+        keys=self.root/"keys"
+        state.mkdir(mode=0o700)
+        keys.mkdir(mode=0o700)
+        key=keys/"p2p.key"
+        key.write_bytes(b"fixture")
+        key.chmod(0o600)
+        uid=os.geteuid()
+        if uid == 0:
+            uid=65534
+            os.chown(state,uid,-1)
+            os.chown(key,uid,-1)
+        with patch.object(host,"STATE",state),patch.object(host,"KEY",key):
+            host.check_observer_paths(uid)
+            key.chmod(0o644)
+            with self.assertRaises(ValueError):
+                host.check_observer_paths(uid)
+            key.chmod(0o600)
+            os.link(key,state/"other")
+            with self.assertRaises(ValueError):
+                host.check_observer_paths(uid)
+            (state/"other").unlink()
+            key.rename(keys/"actual")
+            key.symlink_to(keys/"actual")
+            with self.assertRaises(ValueError):
+                host.check_observer_paths(uid)
 
     def test_service_prerequisites(self):
         samples = {48009:self.tep,8091:dict(status="ok",dependency_mode="normal",

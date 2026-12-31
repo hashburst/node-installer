@@ -20,7 +20,10 @@ from lib.v221_release_builder import sha, canonical
 
 SITE = Path("/etc/hashburst-v223/site.json")
 CONFIG = SITE.parent / "hvm.json"
-STATE = Path("/var/lib/hashburst-v223/hvm")
+# The signed HVM executable validates both paths before opening the ledger.
+# It rejects custom state directories, symlink aliases and keys under /var.
+STATE = Path("/var/lib/hashburst-hvm-mainnet-ingress")
+KEY = Path("/etc/hashburst-hvm-mainnet-ingress/p2p.key")
 SYSTEM = Path("/etc/systemd/system")
 UNITS = ("hashburst-v223-hvm.service", "hashburst-v223-web3.service")
 USER = "hashburst-v223"
@@ -51,6 +54,22 @@ def trusted_dir(path):
             and not st.st_mode & 0o022, "trusted directory required")
 
 
+def check_observer_paths(uid):
+    """Check metadata only. Never generate, copy or replace a site's P2P key."""
+    state = STATE.lstat()
+    require(uid > 0 and STATE.resolve(strict=True) == STATE and stat.S_ISDIR(state.st_mode)
+            and state.st_uid == uid and stat.S_IMODE(state.st_mode) == 0o700,
+            "dedicated observer state required")
+    parent = KEY.parent.lstat()
+    require(KEY.parent.resolve(strict=True) == KEY.parent and stat.S_ISDIR(parent.st_mode)
+            and parent.st_uid in (0, uid) and not parent.st_mode & 0o022,
+            "dedicated observer key directory required")
+    key = KEY.lstat()
+    require(stat.S_ISREG(key.st_mode) and key.st_uid == uid and key.st_nlink == 1
+            and key.st_size > 0 and stat.S_IMODE(key.st_mode) == 0o600,
+            "provisioned observer key required")
+
+
 def check_site(s, cfg, protocol, payload):
     common = {"schema","profile","release_sha256","config_sha256","min_finalized_height"}
     full = s.get("profile") == "full-node"
@@ -63,7 +82,7 @@ def check_site(s, cfg, protocol, payload):
             require(HEX.fullmatch(x) and int(x,16) and x not in TEST, "TEP production identity required")
     require(cfg.get("role") == "observer" and not cfg.get("validator_id")
             and not cfg.get("consensus_key_file") and cfg.get("protocol") == protocol
-            and cfg.get("data_dir") == str(STATE) and cfg.get("p2p_key_file") == str(STATE/"p2p.key")
+            and cfg.get("data_dir") == str(STATE) and cfg.get("p2p_key_file") == str(KEY)
             and cfg.get("node_id") and cfg.get("peer_id") and cfg.get("bootnodes")
             and isinstance(cfg["bootnodes"],list)
             and all(isinstance(peer,str) and peer and not peer.startswith(
@@ -284,17 +303,15 @@ def activate(folder, commit, approved, site_pin):
     require(sha(release_bytes) == approved and sha(canonical(manifest)) ==
             parse(release_bytes)["assets"]["manifest.json"], "changed release")
     require(inventory[NATIVE]["sha256"] == RUNTIME_SHA, "HVM pin")
-    user = pwd.getpwnam(USER)
-    require(user.pw_uid > 0 and STATE.resolve(strict=True)==STATE and STATE.is_dir()
-            and STATE.stat().st_uid == user.pw_uid and not STATE.stat().st_mode & 0o077,
-            "dedicated observer state required")
-    key = STATE/"p2p.key"
-    require(stat.S_ISREG(key.lstat().st_mode) and key.stat().st_uid == user.pw_uid
-            and stat.S_IMODE(key.stat().st_mode)==0o600, "provisioned observer key required")
+    check_observer_paths(pwd.getpwnam(USER).pw_uid)
     root = Path("/opt") / ("hashburst-v223-" + commit)
     units = unit_texts(root, cfg)
     with Path("/run/hb-v223-activate.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # A previous ingress may own this same canonical ledger even while idle.
+        require(control("show","hashburst-hvm-mainnet-ingress.service",
+                        "--property=LoadState","--value")=="not-found",
+                "existing mainnet ingress refused")
         for u in units:
             require(not os.path.lexists(SYSTEM/u) and
                     control("show",u,"--property=LoadState","--value")=="not-found",

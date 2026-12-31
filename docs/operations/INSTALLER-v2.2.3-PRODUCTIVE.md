@@ -168,9 +168,15 @@ and services alone. Two new dedicated units run the native HVM observer
 and the loopback Web3 app. The command never assigns validator keys,
 starts miners, changes a wallet or applies a controller proposal.
 
-Provision a dedicated unprivileged hashburst-v223 user with a private
-/var/lib/hashburst-v223/hvm directory (0700), the admitted mainnet ledger
-and a distinct p2p.key (0600) owned by that user. The root-owned,
+Provision a dedicated unprivileged hashburst-v223 user with the admitted
+observer ledger in /var/lib/hashburst-hvm-mainnet-ingress (0700) and a
+distinct /etc/hashburst-hvm-mainnet-ingress/p2p.key (0600), both owned by
+that user. The signed HVM binary enforces the observer state and key
+namespaces. A symlink or a key inside the ledger directory is invalid.
+The key directory must be traversable by the service user, owned by root
+or that user, and protected against writes by others. If an ingress is
+already installed, preserve it and its state. Do not change its ownership
+or stop a service to satisfy the checks. The root-owned,
 non-writable-by-others /etc/hashburst-v223/hvm.json must be readable by the
 service user and bind that identity, observer role, the exact frozen protocol,
 real approved bootnodes, local RPC 18019 and P2P port 31317. Use the existing
@@ -215,6 +221,17 @@ payload del commit approvato su main e la chiave Ed25519 già custodita
 sul server di firma. Verificare gli undici file su una macchina indipendente.
 Il comando activate è esplicito e richiede il file site.json della macchina
 di destinazione e la sua impronta approvata. Non utilizzare dati di laboratorio.
+
+Il binario HVM richiede il ledger dell'osservatore in
+`/var/lib/hashburst-hvm-mainnet-ingress` (0700) e la sua chiave locale in
+`/etc/hashburst-hvm-mainnet-ingress/p2p.key` (0600). Entrambi devono
+appartenere all'utente dedicato `hashburst-v223`. La directory della chiave
+deve essere accessibile a tale utente e protetta da scritture di terzi.
+I campi `data_dir` e `p2p_key_file` in `/etc/hashburst-v223/hvm.json`
+devono riportare questi percorsi esatti. Il servizio deve poter leggere
+la configurazione. Il file di approvazione rimane `/etc/hashburst-v223/site.json`.
+Conservare eventuali ingress preesistenti con i loro dati e permessi.
+Non impiegare collegamenti simbolici o chiavi di validator.
 
 Il comando installa due nuove unità per l'osservatore HVM e la WebApp
 locale. Per full-node devono già essere operativi il lettore TEP autorizzato,
