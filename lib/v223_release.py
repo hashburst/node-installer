@@ -1,4 +1,4 @@
-"""Reproducible PRODUCTIVE distribution candidate, with separate service authorization."""
+"""Productive release with an explicit, verified operator start."""
 import argparse
 import io
 import os
@@ -28,11 +28,13 @@ COMPONENTS = "HashBurst-" + VERSION + "-components.tar.gz"
 SOURCE_INPUT = "2b3ad893b762d4900cead0360d37c7aca626d121820de76e3a15ec27d382f852"
 LOCK = "distribution/v221-artifact-lock.json"
 LOCK_SHA = "0d4523bdd39eae16054c5b14dc73663e7fd0a387424528cec5e4a10c8e00740c"
-SCOPE = dict(distribution_scope="PRODUCTIVE", automatic_production_apply=False,
-             production_activation_authorized=False, fullnode_host_lifecycle_acceptance="HOLD",
+SCOPE = dict(distribution_scope="PRODUCTIVE", productive=True, production_activation=True,
+             production_activation_authorized=True, activation_trigger="explicit_operator_command",
+             automatic_production_apply=False, fullnode_host_lifecycle_acceptance="PER_HOST_REQUIRED",
              hvm_connected_mainnet="NOT_TESTED", tep_live_federation="NOT_TESTED",
              hm1_ai1_production="NOT_AUTHORIZED", discovery_required="tep_ledger_live")
-PATHS = {"tests/test_foundation_personal_dist.py", runtime.LOCK, "lib/v223_runtime.py", "tests/test_v223_runtime.py",
+PATHS = {"lib/v223_signer.py", "lib/v223_activation.py", "lib/v223_web.py", "tests/test_foundation_activation.py",
+         "tests/test_foundation_personal_dist.py", runtime.LOCK, "lib/v223_runtime.py", "tests/test_v223_runtime.py",
          "lib/v223_host_probe.py", "lib/v223_release.py", "bin/hb-v223-productive", "tests/test_v223_release.py",
          "docs/operations/INSTALLER-v2.2.3-PRODUCTIVE.md"}
 UNSIGNED = (ARCHIVE, COMPONENTS, "manifest.json", "provenance.json", "sbom.spdx.json")
@@ -237,7 +239,7 @@ def _stage(content, inventory, parent, commit, digest, providers=None):
                                         extra, cache, target / "providers")
         record = canonical(dict(source_commit=commit, release_payload_sha256=digest, **SCOPE,
                                 provider_profile=profile,
-                                components=inventory, production_activation=False))
+                                components=inventory, activation_performed=False, services_started=[]))
         receipt = target / "staged.json"
         with receipt.open("xb") as f:
             f.write(record)
@@ -255,8 +257,9 @@ def stage(directory, commit, approved_payload, parent, providers=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("profile","personal-preview","build","check-unsigned","verify","stage","bootstrap","check-providers","probe-native","probe-tep"))
+    parser.add_argument("action", choices=("profile","activate","personal-preview","build","check-unsigned","verify","stage","bootstrap","check-providers","probe-native","probe-tep"))
     parser.add_argument("--commit")
+    parser.add_argument("--site-sha256")
     parser.add_argument("--input",type=Path)
     parser.add_argument("--directory",type=Path)
     parser.add_argument("--approved-payload-sha256")
@@ -267,6 +270,8 @@ def main():
     parser.add_argument("--provider-cache", type=Path)
     parser.add_argument("--extra", action="store_true")
     opt = parser.parse_args()
+    if opt.site_sha256 and opt.action != "activate":
+        parser.error("--site-sha256 requires activate")
     if opt.action in ("build", "check-unsigned", "verify", "personal-preview"):
         if not opt.personal_dist:
             parser.error("--personal-dist required")
@@ -283,6 +288,15 @@ def main():
             return
     elif opt.platform or opt.provider_cache or opt.extra:
         parser.error("provider selection requires bootstrap or check-providers")
+    if opt.action == "activate":
+        if not (opt.commit and opt.approved_payload_sha256 and opt.directory and opt.site_sha256):
+            parser.error("--commit, --approved-payload-sha256, --directory and --site-sha256 required")
+        if opt.stage_parent or opt.input or opt.observer_zip:
+            parser.error("unexpected activation inputs")
+        from lib.v223_activation import activate
+        print(json.dumps(activate(opt.directory, opt.commit, opt.approved_payload_sha256, opt.site_sha256),
+                         sort_keys=True))
+        return
     if opt.action == "personal-preview":
         with runtime.personal_server((ROOT / runtime.LOCK).read_bytes(), opt.personal_dist, 48723) as server:
             print("LOCAL_PREVIEW=http://127.0.0.1:48723/web3/ ACTIVATION=NO", flush=True)
@@ -319,7 +333,7 @@ def main():
             check(ROOT,opt.directory,opt.commit,opt.input,opt.action=="verify",opt.observer_zip,opt.personal_dist)
     print(json.dumps(dict(**SCOPE,version=VERSION,operation=opt.action,
                           signatures_verified=opt.action in ("verify", "stage", "bootstrap"),
-                          staged=opt.action in ("stage", "bootstrap"), production_activation=False),
+                          staged=opt.action in ("stage", "bootstrap"), activation_performed=False),
                      sort_keys=True))
 
 

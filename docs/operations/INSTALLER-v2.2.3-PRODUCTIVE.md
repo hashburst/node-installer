@@ -1,8 +1,8 @@
 # Productive distribution candidate v2.2.3
 
-The new builder sets `distribution_scope=PRODUCTIVE` in the manifest, provenance and both detached-signature payloads. Version 2.2.2 remains independently verifiable with its historical private-host policy. Do not edit the existing tag, change its manifests, replay its signatures or invoke a private bootstrap as a production installer.
+The builder sets `distribution_scope=PRODUCTIVE`, `productive=true`, `production_activation=true` and `production_activation_authorized=true` in the manifest, provenance and both detached-signature payloads. These are configuration settings. Only an explicit operator start can create an activation receipt. Version 2.2.2 remains independently verifiable with its historical private-host policy. Do not edit the existing tag, change its manifests, replay its signatures or invoke a private bootstrap as a production installer.
 
-Use the new explicit entry point. The legacy shell installer is preserved. These operations only prepare and verify a release. They never install a system unit, write host identities, enable mining or grant authority to activate a production node.
+Use the new explicit entry point. The legacy shell installer is preserved. The build and verification operations never start a system unit, write host identities or enable mining. The activate command described below is the production entry point.
 
 Run from a clean full-history checkout of the reviewed candidate with Python 3.10+ and cryptography. Verify the commit through the release review. INPUT is the exact official HashBurst-v2.2.2-public-bootstrap.tar.gz. OBSERVER_ZIP is the verified observer CI artifact specified below. OUT must be new and outside the checkout.
 
@@ -71,7 +71,7 @@ An unsigned reproducible candidate cannot pass `verify`. Two new detached Ed2551
 python3 -I -B bin/hb-v223-productive verify --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" --personal-dist "$PERSONAL_DIST" --directory "$SIGNED"
 ```
 
-Activation remains a separate operation. Before productive rollout, validate an approved live TEP directory and peer admission, connected HVM progress, service coexistence, rollback and an encrypted, read-back verified export of the retained stakeholder records and their wallet references. The observer CI artifact supplies code. An independently approved network, checkpoint, bindings and peer presence proofs must come from the live deployment. The current component lock carries no host activation permission. No credentials, payment settings or developer-host evidence belong in the distribution.
+Activation remains a separate operation. Before productive rollout, validate an approved live TEP directory and peer admission, HVM connectivity and a reviewed minimum finalized height, service coexistence, rollback and an encrypted, read-back verified export of the retained stakeholder records and their wallet references. The observer CI artifact supplies code. An independently approved network, checkpoint, bindings and peer presence proofs must come from the live deployment. The current component lock carries no host activation permission. No credentials, payment settings or developer-host evidence belong in the distribution.
 
 ## Host staging after signature and independent review
 
@@ -83,7 +83,7 @@ python3 -I -B bin/hb-v223-productive stage --commit "$COMMIT" \
   --directory "$SIGNED" --stage-parent "$PRIVATE_STAGE"
 ```
 
-Staging checks both detached signatures against the pinned authority, the payload linkage, scope, commit, lock, checksums and inventory. The target uses the exact verified software archive held in memory. Every component is installed as private non-executable data in a new commit-specific child. The procedure checks every file after writing and writes `staged.json` last. Discard any interrupted staging directory without a completion record after reviewing that exact path. An existing child is never overwritten. The CLI has no activation action. Existing runtimes, identities, Docker volumes, ledger state and system services are outside this operation.
+Staging checks both detached signatures against the pinned authority, the payload linkage, scope, commit, lock, checksums and inventory. The target uses the exact verified software archive held in memory. Every component is installed as private non-executable data in a new commit-specific child. The procedure checks every file after writing and writes `staged.json` last. Discard any interrupted staging directory without a completion record after reviewing that exact path. An existing child is never overwritten. Use activate separately for a provisioned host. Existing runtimes, identities, Docker volumes, ledger state and system services are outside this operation.
 
 ## Independent host checks before staging
 
@@ -125,7 +125,7 @@ validates both signatures, copies the selected archives inside the private
 generation, checks the copies and writes the receipt last. An error removes
 only the newly created generation. The operation never follows an existing
 selection, extracts miner executables, starts a service or writes credentials.
-A signed activation policy, worker binding, retained data verification and site-specific
+Worker binding, retained data verification and site-specific
 health checks are separate from this offline bootstrap.
 
 ## Guida operativa
@@ -137,3 +137,90 @@ distribuzione firmata e l'impronta del payload approvata separatamente.
 Scegliere `noble-x64` su Ubuntu 24.04 e `jammy-x64` su 22.04. Per Linux Lite
 verificare la base Ubuntu. Il profilo PRODUCTIVE identifica la distribuzione.
 La ricevuta di preparazione lascia disattivati i servizi e il mining.
+
+
+## Release signing on the authority host
+
+Use a clean detached main checkout with the exact source SHA reviewed by
+the release operator. Use an independent digest of release-payload.json.
+Keep the unsigned candidate, inputs and new output outside the checkout.
+The signer requires the established Ed25519 authority and an output path
+under a private root directory. It compares all eight unsigned inputs with
+a fresh build and checks both signatures and the eleven-asset inventory.
+
+~~~bash
+/usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0,"."); from lib.v223_signer import main; main()' \
+  --commit "$COMMIT" --input "$INPUT" --observer-zip "$OBSERVER_ZIP" \
+  --personal-dist "$PERSONAL_DIST" --candidate "$OUT" --out "$SIGNED" \
+  --approved-payload-sha256 "$APPROVED_PAYLOAD_SHA256"
+~~~
+
+Verify the public directory independently on a different machine. Do not
+publish an earlier candidate, a test key, private input, or a claim that the
+full-node profile passed without a matching on-host receipt.
+
+## Explicit production activation on a new host
+
+Run the following command only on the intended Linux systemd host. The
+operator uses a trusted checkout of this exact release. Activation performs
+its own signature checks and private staging. It leaves existing generations
+and services alone. Two new dedicated units run the native HVM observer
+and the loopback Web3 app. The command never assigns validator keys,
+starts miners, changes a wallet or applies a controller proposal.
+
+Provision a dedicated unprivileged hashburst-v223 user with a private
+/var/lib/hashburst-v223/hvm directory (0700), the admitted mainnet ledger
+and a distinct p2p.key (0600) owned by that user. The root-owned,
+non-writable-by-others /etc/hashburst-v223/hvm.json must be readable by the
+service user and bind that identity, observer role, the exact frozen protocol,
+real approved bootnodes, local RPC 18019 and P2P port 31317. Use the existing
+HVM configuration process. No validator or example identity is provisioned.
+
+Supply a root-owned /etc/hashburst-v223/site.json reviewed by the operator.
+It contains schema "hb-production-site-v1", profile "full-node",
+release_sha256 (the exact release-payload.json digest), config_sha256
+(the exact hvm.json digest), min_finalized_height (an integer from a
+trusted recent reference), tep_network and tep_address (each 64 lowercase
+hexadecimal characters). The last two values identify the approved TEP
+network and local address. Approve the site file digest separately.
+For an HVM-only installation use profile "observer" and omit both TEP
+fields. That profile cannot certify a full-node installation.
+
+The full-node profile needs an independently admitted local TEP reader
+on 48009, HB Files with private IPFS on 8091 and its aggregator on 8094.
+The installer checks these independently managed services before and after
+startup. The reader validates ledger proofs upstream. Its client checks
+network, checkpoint, freshness, local and remote membership. Static lists
+and the known test profiles cannot substitute for the live service. The
+older signed Node control CLI and AI1 remain read-only. Their signed
+policies require separate releases before automatic production changes.
+
+~~~bash
+sudo /usr/bin/python3 -I -B bin/hb-v223-productive activate \
+  --directory "$SIGNED" --commit "$COMMIT" \
+  --approved-payload-sha256 "$APPROVED_PAYLOAD_SHA256" --site-sha256 "$SITE_SHA256"
+~~~
+
+Read /opt/hashburst-v223-$COMMIT/activated.json only after a successful exit.
+It records the observed height, profile, source and two started services.
+It is a record of that start. Current health requires a fresh observation.
+Handled startup errors stop and remove only the newly installed units.
+After a machine crash or an incomplete rollback inspect the two dedicated
+units and the exact generation before retrying. Do not delete the ledger.
+
+## Firma e attivazione in produzione
+
+Il profilo firmato abilita produzione e attivazione. La firma usa i due
+payload del commit approvato su main e la chiave Ed25519 già custodita
+sul server di firma. Verificare gli undici file su una macchina indipendente.
+Il comando activate è esplicito e richiede il file site.json della macchina
+di destinazione e la sua impronta approvata. Non utilizzare dati di laboratorio.
+
+Il comando installa due nuove unità per l'osservatore HVM e la WebApp
+locale. Per full-node devono già essere operativi il lettore TEP autorizzato,
+HB Files, IPFS privato e l'aggregatore. Il profilo observer avvia solo HVM
+e Web3. La ricevuta activated.json documenta l'avvio effettivo del profilo
+indicato. Se un controllo fallisce durante l'avvio, il comando tenta il
+ripristino delle sole unità appena create. Eventuali interruzioni della
+macchina richiedono un controllo locale. Le identità, i pagamenti, la
+rotazione e l'abilitazione del mining restano operazioni indipendenti.

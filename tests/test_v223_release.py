@@ -28,7 +28,10 @@ class ProductiveTests(unittest.TestCase):
         for name in ('manifest.json','provenance.json','release-payload.json','bootstrap-payload.json'):
             record = json.loads((self.a/name).read_bytes())
             self.assertEqual(record['distribution_scope'],'PRODUCTIVE')
-            self.assertIs(record['production_activation_authorized'],False)
+            self.assertIs(record['productive'],True)
+            self.assertIs(record['production_activation'],True)
+            self.assertIs(record['production_activation_authorized'],True)
+            self.assertEqual(record['activation_trigger'],'explicit_operator_command')
             self.assertIs(record['automatic_production_apply'],False)
         self.assertEqual(release.previous.SCOPE['distribution_scope'],'PRIVATE_NONPRODUCTIVE_HOST')
 
@@ -88,7 +91,7 @@ class ProductiveTests(unittest.TestCase):
         component = dest/"app/cache/unit"
         self.assertEqual(component.read_bytes(), b"unit")
         self.assertEqual(stat.S_IMODE(component.stat().st_mode), 0o400)
-        self.assertIs(json.loads((dest/"staged.json").read_bytes())["production_activation"], False)
+        self.assertIs(json.loads((dest/"staged.json").read_bytes())["activation_performed"], False)
         with self.assertRaises(FileExistsError):
             release._stage(*args)
         self.assertEqual(component.read_bytes(), b"unit")

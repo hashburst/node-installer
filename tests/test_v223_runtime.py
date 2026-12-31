@@ -80,7 +80,7 @@ class TestRuntime(unittest.TestCase):
             self.assertEqual(dest.stat().st_mode & 0o777, 0o400)
             receipt = json.loads((target / "staged.json").read_bytes())
             self.assertFalse(receipt["provider_profile"]["mining_started"])
-            self.assertFalse(receipt["production_activation"])
+            self.assertFalse(receipt["activation_performed"])
             with self.assertRaises(FileExistsError):
                 release._stage(*args)
             self.assertEqual(sentinel.read_bytes(), b"unchanged")
