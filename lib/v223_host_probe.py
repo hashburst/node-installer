@@ -160,4 +160,4 @@ def probe(kind, image, library=None):
             result = dict(mode='SIGNED_HM1_VERSION', native_sha256=LIB_SHA, executable_sha256=HM1_SHA,
                           loader='PRIVATE_HWLOC', version_exit=0, mining_started=False)
     require(not os.path.lexists(name), 'PROBE_CLEANUP')
-    return dict(result, cleaned=True, production_activation=False)
+    return dict(result, cleaned=True, activation_performed=False)
