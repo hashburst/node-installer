@@ -34,7 +34,7 @@ class TestRuntime(unittest.TestCase):
         self.assertNotEqual(now["sha256"], before["sha256"])
         self.assertFalse(now["live_federation_verified"])
         self.assertEqual(spec["components"]["app/cache/"+now["name"]]["sha256"], now["sha256"])
-        self.assertEqual(len(runtime.expected(self.data)), 21)
+        self.assertEqual(len(runtime.expected(self.data)), 24)
 
     def test_old_artifact_and_symlink_refused(self):
         p = self.root / "artifact"
