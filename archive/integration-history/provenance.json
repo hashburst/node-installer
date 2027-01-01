@@ -1,0 +1,107 @@
+{
+  "base": "aef051e2bfd1ebf5c1449a44e4d44a9741bd01dc",
+  "base_tree": "d2d758b0ac6fc447112e1f86d82ba6beb9cd4263",
+  "previously_integrated": [
+    {
+      "pull_request": 3,
+      "branch": "agent/replication-v2.1.4",
+      "head": "7d4a7583c8e326ef4c4d6cee4c2cb24a6f8935d8",
+      "squash_commit": "8497c6ccf283062dda168bb79aa2ae88ce9657e9",
+      "identical_tree": "4cdfc996ed3ec03df78bc305a0090900500f663f",
+      "changed_paths": 18
+    },
+    {
+      "pull_request": 4,
+      "branch": "agent/tep-app-rpc-step6",
+      "head": "0a46ec333d0fc966a8e4ead17c145e66ce1e4bc6",
+      "squash_commit": "e83cf7eb44e27921ac13fef7bf83ee12c981c3a3",
+      "identical_tree": "4548f91159b09e0b10c79fac47e20f3f52175a3f",
+      "changed_paths": 52
+    },
+    {
+      "pull_request": 5,
+      "branch": "agent/v215-hardening",
+      "head": "7334c243a408087c4f6ed22ecca007075f0b4d6a",
+      "squash_commit": "307598687c38f7c429679d16a51adc8e6d895f8a",
+      "identical_tree": "b10d2c12ca15802a411ae79f0c96b6c9474649f3",
+      "changed_paths": 3
+    },
+    {
+      "pull_request": 6,
+      "branch": "agent/v215-sandbox-gate",
+      "head": "0adcb105586f918a1057092bdfa01f259ca4fa89",
+      "squash_commit": "293b73a68e3b07d9d62ae147d557386fce3356d9",
+      "identical_tree": "4301430e7234337debaa06795786ba455af09e56",
+      "changed_paths": 2
+    },
+    {
+      "pull_request": 7,
+      "branch": "agent/v215-blockchain-bootstrap",
+      "head": "0b67e8ac54c4c5c1f38b89cb1fbe5ad9566948a6",
+      "squash_commit": "8ffa2ccafcd9d575b27ca302be5bc891ef0fcf88",
+      "identical_tree": "329fc88e77d9b93a22a2f45de3fec115786882ce",
+      "changed_paths": 7
+    },
+    {
+      "pull_request": 8,
+      "branch": "agent/v215-blockchain-network-autojoin",
+      "head": "acd87371bf630fd1dd3a944f0eae0731cc4e84ca",
+      "squash_commit": "f36b94e5f66855d0994afb92401b6db30fae3c21",
+      "identical_tree": "1294e1f4d31fe7654f358f5047942b46f24ad29c",
+      "changed_paths": 2
+    },
+    {
+      "pull_request": 12,
+      "branch": "feature/tep-ha-v1",
+      "head": "5fc3083e237a45a38443e7799e8d90faeb2f25af",
+      "squash_commit": "9f01ae8dd4ea0ce4520eda4d6604f3b77e603571",
+      "identical_tree": "58a09636a958dcae19e247c2bd1915c7eb288735",
+      "changed_paths": 16
+    }
+  ],
+  "pcb_ha": {
+    "pull_request": 21,
+    "branch": "fix/v220-pcb-ha-discovery",
+    "head": "23b409e05e32532c8e32c29810126bdc199f2018",
+    "merged_into": "work/v220-hashburst-only",
+    "merge_commit": "d3e58abd5de402686c8c692e1a0af29e6db389b3",
+    "original_tree": "afc1b16db8dba182a1dc02750d1eb1e5e250f9c1",
+    "files": [
+      {
+        "source": "systemd/hashburst-emulator.service",
+        "blob": "83dd6f9f60e36f761a5e6ea38928781c25daea75",
+        "mode": "100644",
+        "archived_as": "pcb-ha/systemd/hashburst-emulator.service.txt",
+        "description": "Original content"
+      },
+      {
+        "source": "systemd/hashburst-share-verifier.service",
+        "blob": "740ecea6ac4cebc1799c82570fff9ffe6075aeb9",
+        "mode": "100644",
+        "archived_as": "pcb-ha/systemd/hashburst-share-verifier.service.txt",
+        "description": "Original content"
+      },
+      {
+        "source": "tools/hashburst_emulator_ha_launcher.py",
+        "blob": "af2a0e259906190fab6d927c2fb6a8b1c364e1fb",
+        "mode": "100755",
+        "archived_as": "pcb-ha/tools/hashburst_emulator_ha_launcher.py.txt",
+        "description": "Original content"
+      },
+      {
+        "source": "tools/hashburst_share_verifier.py",
+        "blob": "c6af140d31df53be495a128c2b20983fd4b584cd",
+        "mode": "100755",
+        "archived_as": "pcb-ha/tools/hashburst_share_verifier.py.txt",
+        "description": "Original content"
+      },
+      {
+        "source": "tools/pcb_emulator.py",
+        "blob": "89df92f0e685fdcac4f860be7c66db927a3ce783",
+        "mode": "100755",
+        "archived_as": "pcb-ha/tools/pcb_emulator.py.txt",
+        "description": "Lab host address omitted in this copy"
+      }
+    ]
+  }
+}
