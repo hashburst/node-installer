@@ -118,13 +118,13 @@ def _max_size_for_type(msg_type: str) -> int:
     return MAX_GENERIC_BYTES
 
 
-def encode_message(message: Mapping[str, Any]) -> bytes:
+def encode_message(message: Mapping[str, Any], *, presence=False) -> bytes:
     """Serialize a protocol message deterministically to UTF-8 JSON.
 
     The message is validated before serialization. This prevents locally generated
     malformed envelopes from reaching the TEP packet layer.
     """
-    validate_envelope(dict(message), check_time=False)
+    validate_envelope(dict(message), check_time=False, presence=presence)
     try:
         raw = json.dumps(message, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     except (TypeError, ValueError) as exc:
@@ -136,7 +136,7 @@ def encode_message(message: Mapping[str, Any]) -> bytes:
 
 
 def decode_message(raw: bytes | bytearray | memoryview | str, *, now_ms: int | None = None,
-                   check_time: bool = True) -> ValidatedEnvelope:
+                   check_time: bool = True, presence=False) -> ValidatedEnvelope:
     """Decode UTF-8 JSON and return a validated envelope."""
     if isinstance(raw, str):
         raw_bytes = raw.encode("utf-8")
@@ -163,13 +163,13 @@ def decode_message(raw: bytes | bytearray | memoryview | str, *, now_ms: int | N
     msg_type = obj.get("type")
     if isinstance(msg_type, str) and len(raw_bytes) > _max_size_for_type(msg_type):
         raise ProtocolError("bad_request", "message exceeds type-specific size limit")
-    return validate_envelope(obj, now_ms=now_ms, check_time=check_time)
+    return validate_envelope(obj, now_ms=now_ms, check_time=check_time, presence=presence)
 
 
 def validate_envelope(message: dict[str, Any], *, now_ms: int | None = None,
                       check_time: bool = True,
                       past_skew_ms: int = DEFAULT_PAST_SKEW_MS,
-                      future_skew_ms: int = DEFAULT_FUTURE_SKEW_MS) -> ValidatedEnvelope:
+                      future_skew_ms: int = DEFAULT_FUTURE_SKEW_MS, presence=False) -> ValidatedEnvelope:
     """Validate the common HB-TEP-APP/1 envelope and type-specific fields."""
     _require_dict(message, "message")
 
@@ -212,7 +212,7 @@ def validate_envelope(message: dict[str, Any], *, now_ms: int | None = None,
 
     if msg_type in {"req", "res", "err"}:
         service = _require_nonempty_str(message, "service", max_len=128)
-        if service not in SUPPORTED_SERVICES:
+        if service not in SUPPORTED_SERVICES and not (presence is True and service == "tep.presence.v1"):
             raise ProtocolError("unsupported_service", f"unsupported service {service}")
 
     if msg_type in {"req", "relay_req"}:
@@ -267,7 +267,7 @@ def validate_envelope(message: dict[str, Any], *, now_ms: int | None = None,
 
 def new_request(*, source: Identity, destination: Identity, service: str,
                 payload: dict[str, Any] | None = None, ttl_ms: int = DEFAULT_TTL_MS,
-                timestamp_ms: int | None = None) -> dict[str, Any]:
+                timestamp_ms: int | None = None, presence=False) -> dict[str, Any]:
     message = {
         "v": PROTOCOL_VERSION,
         "type": "req",
@@ -280,13 +280,13 @@ def new_request(*, source: Identity, destination: Identity, service: str,
         "ttl_ms": ttl_ms,
         "payload": {} if payload is None else payload,
     }
-    validate_envelope(message, check_time=False)
+    validate_envelope(message, check_time=False, presence=presence)
     return message
 
 
 def new_response(request: Mapping[str, Any], *, source: Identity, destination: Identity,
                  payload: dict[str, Any], status: int = 200,
-                 timestamp_ms: int | None = None) -> dict[str, Any]:
+                 timestamp_ms: int | None = None, presence=False) -> dict[str, Any]:
     message = {
         "v": PROTOCOL_VERSION,
         "type": "res",
@@ -299,7 +299,7 @@ def new_response(request: Mapping[str, Any], *, source: Identity, destination: I
         "status": status,
         "payload": payload,
     }
-    validate_envelope(message, check_time=False)
+    validate_envelope(message, check_time=False, presence=presence)
     return message
 
 

@@ -17,6 +17,13 @@ interface and a versioned RainbowMiner provider catalog. Supply third-party mine
 archives separately. Activation leaves mining, AI automation, credential rotation
 and payouts under separate operator control. Neither profile grants validator rights.
 
+## Source integration after v2.2.3
+
+The optional G4 site schema and epoch reader require a new reviewed build.
+The signed v2.2.3 archive remains unchanged. See [certified epochs](docs/operations/TEP-EPOCH.md).
+Two APP peers can communicate directly. Forwarding traffic grants no votes.
+The ledger requires a quorum of the certified validator set.
+
 ## Download and verify v2.2.3
 
 Download **all 11 release assets** into a new directory. Keep both archives
