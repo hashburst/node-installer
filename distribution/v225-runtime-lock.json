@@ -1,0 +1,433 @@
+{
+  "automatic_production_apply": false,
+  "components": {
+    "app/cache/HashBurst-Mining-Accelerator-0.1.4.manifest.json": {
+      "mode": "100644",
+      "sha256": "cc7bba8334d5d1257f9632d32e144012542611353a5bfe404b86f315f1a0bf8f"
+    },
+    "app/cache/HashBurst-Mining-Accelerator-0.1.4.tar.gz": {
+      "mode": "100644",
+      "sha256": "1705656a85b8828daf1e43410aaedda19cd9c2a443fde32601c386559fd47f3f"
+    },
+    "app/cache/HashBurst-Node-v0.2.2.tar.gz": {
+      "mode": "100644",
+      "sha256": "1d2a382b8ddaedd18cdd0455dfc10e8ce2fa22ded7aead3a364431e41306c836"
+    },
+    "app/cache/HashburstMiner-HM1-linux-x86_64.tar.gz": {
+      "mode": "100644",
+      "sha256": "4e30e0aa56c442e8dee171c0e84ec8aaf0e52c30752ea858ccb3c00d32de577c"
+    },
+    "app/cache/SHA256SUMS": {
+      "mode": "100644",
+      "sha256": "18ab1f0311f718df59be8a306040213a287367a23a4cc9c36171873bd64671ee"
+    },
+    "app/cache/hashburst-release-ed25519-public.pem": {
+      "mode": "100644",
+      "sha256": "d5fdc006c8c5e44e89b308e0393cf8bc8da768d9ee236c2996acb989636e957e"
+    },
+    "app/cache/hashburst-webapp-2.0.0-web3.tar.gz": {
+      "mode": "100644",
+      "sha256": "92aef639c52cfda40466c10a9d3a5503fd69b6ed5555147ea482f1322669f0da"
+    },
+    "app/cache/hm1-release-ed25519-public.pem": {
+      "mode": "100644",
+      "sha256": "d5fdc006c8c5e44e89b308e0393cf8bc8da768d9ee236c2996acb989636e957e"
+    },
+    "app/cache/hm1-release-payload.json": {
+      "mode": "100644",
+      "sha256": "bb6e5e8128cc7a12b2c9e59d929306ff759dbec2487ccc414f9918aacac85fa9"
+    },
+    "app/cache/hm1-release-payload.sig": {
+      "mode": "100644",
+      "sha256": "2c2eb5096abd9bbae81203dbe93500f10512324feed4c626121c7d42686885f4"
+    },
+    "app/cache/manifest.json": {
+      "mode": "100644",
+      "sha256": "4391817e492e1b2c837d8320845bae9e173c3cfad3f8929b768de09e3fb2d2d2"
+    },
+    "app/cache/native-dependencies.txt": {
+      "mode": "100644",
+      "sha256": "0e0eae3bb1adca5d13aac45147c3609c835bca8ff22124596cc30c14f17b1114"
+    },
+    "app/cache/provenance.json": {
+      "mode": "100644",
+      "sha256": "a96c5f4a0c18e41e3b388aadf8fb53b051e5e07071f9f3368560fdb881fc65ef"
+    },
+    "app/cache/release-payload.json": {
+      "mode": "100644",
+      "sha256": "b27c2bd09fb33f4cd9cdc0416bde3729b607d5048ef80d5ddaebf047c47f9787"
+    },
+    "app/cache/release-payload.sig": {
+      "mode": "100644",
+      "sha256": "bb6f892c3a0660eb21ca432ff4a057de7e1d9aa8ee4ae4a5df381629237c5f71"
+    },
+    "app/cache/sbom.cdx.json": {
+      "mode": "100644",
+      "sha256": "433088a7c5a612a12f076a442eed7b7668d95d212202f331e591a26904cf5915"
+    },
+    "app/cache/tep-v1.0.0-mainnet-bundle.tar.gz": {
+      "mode": "100644",
+      "sha256": "6f0b51f9fa5b27bcf56be7a94c56b357abf16009ef67d621cd44b586483f64a2"
+    },
+    "app/cache/tep-v1.0.1-mainnet-observer-bundle.tar.gz": {
+      "mode": "100644",
+      "sha256": "a42dff5c3c7c91bb0a4c68006c31546fde90e5ba7797d40f80586ff69267c1b0"
+    },
+    "app/one/hashburst-mainnet": {
+      "mode": "100755",
+      "sha256": "180c95e92d150cec96e08fc03a938e3c3bd6f903a7e08666df1ffcc6c3a6f296"
+    },
+    "app/personal-web3/assets/index-i-z7bnT4.js": {
+      "mode": "100644",
+      "sha256": "828a2cf5f3f3057c9c27c539ebb6aa617e8d62ede34cd3e91c9dc34b3c1abc8e"
+    },
+    "app/personal-web3/assets/index-yTw5huXx.css": {
+      "mode": "100644",
+      "sha256": "618b48844c6aba09d18ad25b89bce0e51940d8b2214323cb20a9c1bc66e4a8d4"
+    },
+    "app/personal-web3/index.html": {
+      "mode": "100644",
+      "sha256": "f8e8a471e5596d868ad88c7fbf736535656ebdb9781cb249f71927b51e4540e0"
+    },
+    "app/protocol.freeze.json": {
+      "mode": "100644",
+      "sha256": "d7a94a6bdeaabc9409b03599de1bf0da69876df611a556278f3fbc58ffe521dd"
+    }
+  },
+  "observer": {
+    "commit": "9c137399bca64e5a6327a67d4a52780c915e1e20",
+    "github_artifact": 18229758266,
+    "live_federation_verified": false,
+    "name": "tep-v1.0.1-mainnet-observer-bundle.tar.gz",
+    "repository": "hashburst/tep",
+    "sha256": "a42dff5c3c7c91bb0a4c68006c31546fde90e5ba7797d40f80586ff69267c1b0",
+    "status": "ci-candidate",
+    "zip_sha256": "abf04dee8a8a1c0b7a133d663e876d8183b6a31a6010416498acad3909bedd89"
+  },
+  "personal_webapp": {
+    "commit": "afafdd644bbae1670eddcf1420bd7c8170c74af1",
+    "credential_activation": false,
+    "files": {
+      "assets/index-i-z7bnT4.js": 266491,
+      "assets/index-yTw5huXx.css": 16340,
+      "index.html": 632
+    },
+    "merged_as": "4dd72578b03cd68c8d21ebeaa5d9072a2bccedd4",
+    "mining_settings": "LOCAL_ENCRYPTED_DRAFT",
+    "mode": "LOCAL_PREVIEW",
+    "package_lock_sha256": "810c63816c24f9aadae7e31dd11e629a785548fa27016c46a1a8ccf60cf9f4ae",
+    "payout_changes": false,
+    "repository": "hashburst/HashBurst-Blockchain-WebApp-Core",
+    "transfer": "hashburst-personal-transfer-handoff-v1"
+  },
+  "rainbowminer": {
+    "assets": [
+      {
+        "asset": 889816765,
+        "bytes": 13151813,
+        "kind": "base",
+        "name": "RainbowMinerV5.0.4.5_linux.zip",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "RainbowMiner",
+        "sha256": "3e90420de34f07db88c6cdfb46f3b5731b26fab8fe995a006264226fdd809496",
+        "source": [
+          "GitHub"
+        ],
+        "tag": "v5.0.4.5",
+        "url": "https://github.com/RainbowMiner/RainbowMiner/releases/download/v5.0.4.5/RainbowMinerV5.0.4.5_linux.zip"
+      },
+      {
+        "asset": 340447504,
+        "bytes": 6466996,
+        "kind": "base",
+        "name": "cpuminer-opt-26.1-jammy-x64.7z",
+        "profiles": [
+          "jammy-x64"
+        ],
+        "provider": "CpuminerJayddee",
+        "sha256": "74210ac987ac83c5e8ef8d3888f260daa0d1d77262da3c8f17a7f8f5e03553b7",
+        "source": [
+          "GitHub"
+        ],
+        "tag": "v26.1-jayddee",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v26.1-jayddee/cpuminer-opt-26.1-jammy-x64.7z"
+      },
+      {
+        "asset": 340447644,
+        "bytes": 7455922,
+        "kind": "base",
+        "name": "cpuminer-opt-26.1-noble-x64.7z",
+        "profiles": [
+          "noble-x64"
+        ],
+        "provider": "CpuminerJayddee",
+        "sha256": "f87d5635133a685ae652712f8c5ff7d2ca415845f6f6bf8e128933340676af2c",
+        "source": [
+          "GitHub"
+        ],
+        "tag": "v26.1-jayddee",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v26.1-jayddee/cpuminer-opt-26.1-noble-x64.7z"
+      },
+      {
+        "asset": 791010361,
+        "bytes": 5653635,
+        "kind": "base",
+        "name": "xmrig-6.27.0.1-jammy-x64.7z",
+        "profiles": [
+          "jammy-x64"
+        ],
+        "provider": "Xmrig",
+        "sha256": "07127d278d3afb911f28fb4ae9fcfc3e8ea50e884bca594b64b0e47e67e2d369",
+        "source": [
+          "RBM-Data",
+          "GitHub"
+        ],
+        "tag": "v6.27.0-xmrig",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v6.27.0-xmrig/xmrig-6.27.0.1-jammy-x64.7z"
+      },
+      {
+        "asset": 791010584,
+        "bytes": 5722539,
+        "kind": "base",
+        "name": "xmrig-6.27.0.1-noble-x64.7z",
+        "profiles": [
+          "noble-x64"
+        ],
+        "provider": "Xmrig",
+        "sha256": "8d13ecbca19f99a5a00750fdee4ffedfc264e54c4c877ede058b17f097082549",
+        "source": [
+          "RBM-Data",
+          "GitHub"
+        ],
+        "tag": "v6.27.0-xmrig",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v6.27.0-xmrig/xmrig-6.27.0.1-noble-x64.7z"
+      },
+      {
+        "asset": 238209651,
+        "bytes": 45636517,
+        "kind": "base",
+        "name": "nanominer-linux-3.10.0.tar.gz",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "Nanominer",
+        "sha256": "9de50220ae44c7359e6e93bc62346134bbc095b422b75329077c0a05e3854db0",
+        "source": [
+          "RBM-Data"
+        ],
+        "tag": "v3.10.0-nanominer",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v3.10.0-nanominer/nanominer-linux-3.10.0.tar.gz"
+      },
+      {
+        "asset": 296894828,
+        "bytes": 13664556,
+        "kind": "extra",
+        "name": "lolMiner_v1.98a_Lin64.tar.gz",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "lolminer",
+        "sha256": "0b8078299654a12846e4967f1db3506409cfb8b1031687a910965d1a99c6f270",
+        "source": [
+          "RBM-Data",
+          "GitHub"
+        ],
+        "tag": "v1.98-lolminer",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v1.98-lolminer/lolMiner_v1.98a_Lin64.tar.gz"
+      },
+      {
+        "asset": 885289493,
+        "bytes": 24587158,
+        "kind": "extra",
+        "name": "SRBMiner-Multi-3-9-7-Linux.tar.gz",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "SrbMinerMulti",
+        "sha256": "6ad2e41226f380ad067395a8a87da5a5833415ef523e1afcc04f45f7c9012c60",
+        "source": [
+          "RBM-Data",
+          "GitHub"
+        ],
+        "tag": "v3.9.7-srbminermulti",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v3.9.7-srbminermulti/SRBMiner-Multi-3-9-7-Linux.tar.gz"
+      },
+      {
+        "asset": 139781163,
+        "bytes": 72155400,
+        "kind": "extra",
+        "name": "gminer_3_43_linux64.tar.xz",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "Gminer",
+        "sha256": "bc787eb9b363d6ceda067f4dc58a4de7b953f304aeb9f2355ba330afe9209699",
+        "source": [
+          "RBM-Data"
+        ],
+        "tag": "v3.43-gminer",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v3.43-gminer/gminer_3_43_linux64.tar.xz"
+      },
+      {
+        "asset": 390836433,
+        "bytes": 59944685,
+        "kind": "extra",
+        "name": "rigel-1.23.2-linux.tar.gz",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "Rigel",
+        "sha256": "eae492ffb64aeb4ab4ba7e66631567984a31d5adb1ef547bda6601aee1793f0d",
+        "source": [
+          "RBM-Data",
+          "GitHub"
+        ],
+        "tag": "v1.23.2-rigel",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v1.23.2-rigel/rigel-1.23.2-linux.tar.gz"
+      },
+      {
+        "asset": 881381656,
+        "bytes": 146529249,
+        "kind": "extra",
+        "name": "bzminer_v100.97_linux.tar.gz",
+        "profiles": [
+          "jammy-x64",
+          "noble-x64"
+        ],
+        "provider": "BzMiner",
+        "sha256": "47d44fd64412ece055028482e6c98e85d38f7257d90403c97a2f6a1f2957200e",
+        "source": [
+          "RBM-Data",
+          "GitHub"
+        ],
+        "tag": "v100.97-bzminer",
+        "url": "https://github.com/RainbowMiner/miner-binaries/releases/download/v100.97-bzminer/bzminer_v100.97_linux.tar.gz"
+      }
+    ],
+    "commit": "77b92b47f1bbefb19b6a5e9a268ee8f501596f82",
+    "direct_apply": false,
+    "modules": {
+      "Miners/BzMiner.ps1": "ccd648e1bec357102299668713f85a6cb9e3e815",
+      "Miners/Cast.ps1": "b50197ac5d6198c7179bb72585bf34d41582e646",
+      "Miners/CcminerAlexis78.ps1": "cf3d230579aea3e044e1c1b8ce34f5b264a44e7d",
+      "Miners/CcminerAllium.ps1": "d0378a9fc91e980240567febcca18caee90332e2",
+      "Miners/CcminerBmw512.ps1": "3928052bfcd385b2d55973cf735ae0bdd0659339",
+      "Miners/CcminerDyn.ps1": "2bbaef6a3abe9f3f02bc77c2c53f7943d052b516",
+      "Miners/CcminerKlausT.ps1": "2cf862e356ce8f11dc518824946f14e65167c1bd",
+      "Miners/CcminerLyra2v3.ps1": "27d1087900d7ea07c591ac576a01ecec454a8732",
+      "Miners/CcminerLyra2z330.ps1": "8fda5c9a2ed6eb5e4290303496d6056b72a5425d",
+      "Miners/CcminerMtp.ps1": "9924d0ea7acfef2ba775da22cbf99ab269fc5332",
+      "Miners/CcminerMtp10.ps1": "237866d65fc9bf26fc1f9d9cb3fb4ef6f1d8d34c",
+      "Miners/CcminerRadiator.ps1": "68b684888222e0933f92e43c30ceec246cd7a7b7",
+      "Miners/CcminerSha3d.ps1": "fdac070a6124c47d3e8b0ff377cdc86824ca733b",
+      "Miners/CcminerTpfuemp.ps1": "4956be63bbc2980c8292eb9e649853482a7356bc",
+      "Miners/CcminerTpruvot.ps1": "c7c55acaf37a0c8ccef4e8dd1658e245dbe0a67b",
+      "Miners/CcminerVerus.ps1": "aa025fbe67f178576dcc9a0386e2e6100aa16402",
+      "Miners/CcminerXaya.ps1": "28b846ac85f7bcdf59a6661327f344cd78d4b006",
+      "Miners/CcminerXevan.ps1": "a8ddbd55b7ec0bc77337f605169c7303d4767dc2",
+      "Miners/CcminerYescrypt.ps1": "4627d097511b086d3019ad125e03e2fab8f0fc92",
+      "Miners/CcminerYescryptR8.ps1": "069bbc21ff68d7b55bf28f5fc832690560eef5c7",
+      "Miners/CcminerZP.ps1": "786419fb3d6f6f6b442d4edb678a75a4d19f45e0",
+      "Miners/ClaymoreNeoscryptAmd.ps1": "1582778e47d0581371984d8ee0db87b7b6f342d9",
+      "Miners/CpuminerArctichash.ps1": "b39aea7e538f8f0fc2ae6e93585f99c0acae31ca",
+      "Miners/CpuminerAurum.ps1": "6672193dc700381a243b73aed11f5bd686b31a56",
+      "Miners/CpuminerEasy.ps1": "54f3916d7b8a36b83d1dde0770ec50d6feb476e8",
+      "Miners/CpuminerJayddee.ps1": "74e7db5a4f3851b389ecb8d8de2a15ae1f1d3d90",
+      "Miners/CpuminerKudaraidee.ps1": "c3956ecff38fb00dbd1d74becebace3e113b5cb8",
+      "Miners/CpuminerMulti.ps1": "fce3cbab35ad0b3e70949b148fd29e2055e3f118",
+      "Miners/CpuminerOptBF.ps1": "f5a7a219de12b814cdbe807d3157a13009726782",
+      "Miners/CpuminerPower.ps1": "149aaafe4c9b9f5f19f40641a6069e48c206bfae",
+      "Miners/CpuminerRKZ.ps1": "e9248e3de411d73e440178f8028f53cf674c947b",
+      "Miners/CpuminerRplant.ps1": "f51f00cd4261e6be583e2aa290f8d64ccd7917aa",
+      "Miners/CpuminerTake2.ps1": "56faeceed7d6c768afb6a85f482102b04936f144",
+      "Miners/CpuminerVerium.ps1": "d0797bc5e0b297f2aa7587518f0c12bab5339013",
+      "Miners/CpuminerVerus.ps1": "404abb5fccff24adbc693e643c65a8d216bcce06",
+      "Miners/CpuminerWyvern.ps1": "8c724a389c9501537cb387bc86b805347bb809ac",
+      "Miners/CryptoDredge.ps1": "7637c93c6dbab06bdf279a305e43e87b1f588446",
+      "Miners/CryptoDredge16.ps1": "389b36fb6edbbd903b73024626e7e0595202a6a0",
+      "Miners/CryptoDredge25.ps1": "79d1ced6e270d70fb4245c9540607af28454ff81",
+      "Miners/Dynexsolve.ps1": "f95a02b2cd8a7ec3770a72d35cdf6713f1018f03",
+      "Miners/EnemyZealot.ps1": "e0650c7874459221b1e1614dd5a1d8670214faa2",
+      "Miners/Ethminer.ps1": "c09001990402f0c6d25a1f4db132ad33b1cdb253",
+      "Miners/EvrProgPOWNvidia.ps1": "9434b5a089cc62a6251aeeb6f0560d1b761c7538",
+      "Miners/Ewbf.ps1": "97937162fbd43db5a205832da1714675ed101f51",
+      "Miners/EwbfZcash.ps1": "facebb9758f583fb2a2818646f58093851bfab75",
+      "Miners/FiroPOWAmd.ps1": "41dbfb7b9a5b8de506fb4e07c10ec8ae348d0279",
+      "Miners/FiroPOWNvidia.ps1": "91d4a09a4ee7f3cb27ae7195eb94bca2e8c06b95",
+      "Miners/Gminer.ps1": "9930be1567565b42a771a297e2f08ef25ccdc7f6",
+      "Miners/Gminer234.ps1": "5ff4f68f2522831a40beb7d7564fe9434de0e81b",
+      "Miners/Gminer255.ps1": "fa37d281e1c6ff72c7fecb1b62e5e2a471ac9b79",
+      "Miners/Gminer275.ps1": "f23a174c26572ac8db492c3508b26f2776162f40",
+      "Miners/Gminer294.ps1": "5c81bae93c1a131d39bc65818a5ae923d0df3063",
+      "Miners/HtnCpu.ps1": "25316553a375eee621eec015f81fbc20675ec534",
+      "Miners/HtnNvidia.ps1": "72b9cf6e0d59108f9826d508746b1c3d32d78e2a",
+      "Miners/MeowPowMiner.ps1": "7d305f4cb5f66e9d7f868a02266ad46ce2967832",
+      "Miners/MiniZ.ps1": "a594209ddbfb58c76a95fe9066e98edebaf90bf1",
+      "Miners/Multiminer.ps1": "a1fa6892b7a06de134282e644e44d3ba810f6a09",
+      "Miners/Nanominer.ps1": "4ead012e1d5c28b77495b075e35a60716b768e6e",
+      "Miners/Nheqminer.ps1": "e2d04d1f90c325be16b3a34a7a27e5845794c58a",
+      "Miners/NinjaRig.ps1": "04f818bf8f8c0debff955c6e5c182324e0d85e1d",
+      "Miners/Nsfminer.ps1": "0d794cb60f7744690c0176ce04f1cf3d8b851d15",
+      "Miners/Nsgminer.ps1": "f957e29f0c6abc9eff1e77163b64559dc8d0d3c9",
+      "Miners/OneZeroMiner.ps1": "5933664ed06aa9c4953a7839b1ecc231e176ebff",
+      "Miners/PhihashMiner.ps1": "7e309a1145f17ea6a6557b1e810c94403bd3fd63",
+      "Miners/Phoenix.ps1": "8925d308b1dffc2d567f8f7a6441560cf1f8bfa2",
+      "Miners/ProgPOWAmd.ps1": "749e6c20434f91881746b0f430cde6e73e0223dd",
+      "Miners/ProgPOWEthercoreAmd.ps1": "c9611d927d3ba72619552ed29665436098ddac34",
+      "Miners/ProgPOWEthercoreNvidia.ps1": "abd504d74518ed10c1e626c2126591f2cb76525d",
+      "Miners/ProgPOWNvidia.ps1": "cffd2d7d77ff463a8c57b393066df3e6eb45688d",
+      "Miners/ProgPOWSeroAmd.ps1": "126fa4c8851a52130dca790d711dfabc7fb6aa6c",
+      "Miners/ProgPOWSeroNvidia.ps1": "34f34ba16288194fced3c6065378691b70e99254",
+      "Miners/ProgPOWZAmd.ps1": "6156372fc3382b2583efa083ffae6bba0b3cf445",
+      "Miners/ProgPOWZNvidia.ps1": "77de7fff96a1fcd97d58aec1a9eaf911522d70d5",
+      "Miners/RhminerCpu.ps1": "d07a130ef491eda37b33edc7dc64e556d867b936",
+      "Miners/Rigel.ps1": "4df0a513f1b169da9898b7061e43ae74529482e0",
+      "Miners/SccMiner.ps1": "f1cdcf9993779097afb90ef18fb3a698a96a03ad",
+      "Miners/Sgminer.ps1": "6a941628720e2bbdea2af2b7b67be26a75fc5df6",
+      "Miners/SgminerBitcore.ps1": "9f760624721c6d88279d6fca020d5bd0bea4adb9",
+      "Miners/SgminerDyn.ps1": "008b52cc138502e5e9a54cbbbe9e0f4de7e482d5",
+      "Miners/SgminerFancyIX.ps1": "d62561736c65b484db8241fb3146a3d9569be52a",
+      "Miners/SgminerKl.ps1": "2fc859af16df0d91295cd2dd6f3cc58ffa962182",
+      "Miners/SgminerLyra2z.ps1": "63d55fc10ff4adef6a78e44aa167d1b1f8fd61c1",
+      "Miners/SgminerMTP.ps1": "12307c37f4b4c8562d9967e2c4b7a980c03ee92c",
+      "Miners/SgminerTcr.ps1": "3bcedb14dee13f20bdcebfacff6e13cebbb6bdfa",
+      "Miners/SgminerXevan.ps1": "99fa11a69d488c6431fde5acf74ae174fe8eda46",
+      "Miners/SrbMiner.ps1": "b779a5865537948b398e97355dd5720b2397bf7c",
+      "Miners/SrbMinerMulti.ps1": "b65a59ce3d57ca3904e9d21f88e17596c4b9752f",
+      "Miners/SrbMinerMulti094.ps1": "30e24fdbfb0ac1ed57ba1e36fcba137fe4067480",
+      "Miners/SrbMinerMulti239.ps1": "7f8b14865dd18382caecea43c52630dc8dc6b09e",
+      "Miners/SrbMinerMulti244.ps1": "3b641ee48358d6b50867b6169027690311ce4cc6",
+      "Miners/SrbMinerMulti268.ps1": "4ac912bc811d8800ed9268f6fe924a51cc85d30c",
+      "Miners/SrbMinerMulti292.ps1": "a34d16a7623d3bba224b8b62a56d2952dbb4a090",
+      "Miners/Suprminer.ps1": "d96b341fdf5c902baddd4981d6d8e9b9741324b9",
+      "Miners/SuprminerAmd.ps1": "df2ef65d0432b611e009d64625d8191db4fdc290",
+      "Miners/TTminer.ps1": "c0d03e16732ef6166dab5d57849fdbcd1cff1cb1",
+      "Miners/Teamblack.ps1": "42c83329cb4f68ef8c43bb57ed2b35bfc56cf5a3",
+      "Miners/Teamred.ps1": "e625146c7e2f19ba40710eb4d476a7b9c60e59cb",
+      "Miners/Trex.ps1": "8f824528f6c3abad8c18f9309f4e13f23b30c6b9",
+      "Miners/Trex19.ps1": "4b1335ecb7927b60c333ab5cb8446f07bb034e50",
+      "Miners/TrexGTX19.ps1": "5d53535f3805dd292dcfb93779c9dffc7dd2c2a9",
+      "Miners/VertHash.ps1": "05413718ecb3bda6abc0b187539e3fef4529a50a",
+      "Miners/WildRig.ps1": "86a1b95c3e186a3be7e30d6924563204d30ef4d4",
+      "Miners/WildRig0340.ps1": "21635de462693858e1e039ad1ed516ee6d91f5bd",
+      "Miners/WildRig0445.ps1": "5edba6f93cd4885e9640c624482dffa549b72aab",
+      "Miners/WildrigNg.ps1": "9a10fff0126f7909a8194385242ffe5468d37790",
+      "Miners/Xlarig.ps1": "27cdac03b82021b127b517fb01917ad916ebba91",
+      "Miners/Xmrig.ps1": "df7ce0998bb4fe9e2d9c5fd9fa17a7840b6065f5",
+      "Miners/XmrigCC.ps1": "e3081f8d572402b4a1203e00d62b5cd394d04dbf",
+      "Miners/lolminer.ps1": "8454aed747dd45d5d94413e4fea7f0cbf7cf3500"
+    },
+    "tag": "v5.0.4.5",
+    "upstream": "RainbowMiner/RainbowMiner"
+  },
+  "schema": "hb-v225-runtime-lock-1",
+  "upstream_bootstrap": "v2.2.2"
+}
