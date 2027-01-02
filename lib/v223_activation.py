@@ -73,11 +73,16 @@ def check_observer_paths(uid):
 def check_site(s, cfg, protocol, payload):
     common = {"schema","profile","release_sha256","config_sha256","min_finalized_height"}
     full = s.get("profile") == "full-node"
-    require(s.get("schema") == "hb-production-site-v1" and s["release_sha256"] == payload
+    epoch = s.get("schema") == "hb-production-site-g4-v2"
+    if epoch:
+        from lib import tep_epoch
+        tep_epoch.validate_site(s)
+        common |= tep_epoch.FIELDS
+    require((epoch or s.get("schema") == "hb-production-site-v1") and s["release_sha256"] == payload
             and s["profile"] in ("full-node","observer")
             and set(s) == (common | {"tep_network","tep_address"} if full else common),
             "site profile or release mismatch")
-    if full:
+    if full and not epoch:
         for x in (s["tep_network"],s["tep_address"]):
             require(HEX.fullmatch(x) and int(x,16) and x not in TEST, "TEP production identity required")
     require(cfg.get("role") == "observer" and not cfg.get("validator_id")
@@ -93,6 +98,9 @@ def check_site(s, cfg, protocol, payload):
 
 
 def check_tep(r, s, now):
+    if s.get("schema") == "hb-production-site-g4-v2":
+        from lib import tep_epoch
+        tep_epoch.validate_snapshot(r,s)
     require(r["dns_source"] == "tep_ledger_live" and r["network_id"] == s["tep_network"]
             and HEX.fullmatch(r["checkpoint_id"]) and r["checkpoint_id"] not in TEST
             and int(r["checkpoint_id"],16) > 0 and type(r["observed_at"]) is int
